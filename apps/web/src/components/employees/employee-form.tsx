@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useForm, type FieldValues, type Resolver, type UseFormReturn } from "react-hook-form";
+import { Controller, useForm, type FieldValues, type Resolver, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
 import type { EmployeeDto } from "@peopleos/shared-types";
@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Field, Input, Select, Textarea } from "@/components/ui/form-controls";
 import { ApiError } from "@/lib/api";
 import { CustomFieldInputs, customFieldDefaults } from "./custom-fields";
+import { EmployeePicker } from "./employee-picker";
 import { EmploymentFields } from "./employment-fields";
 import { BLOOD_GROUP_OPTIONS, ERROR_CODE_FIELD, GENDER_OPTIONS, MARITAL_OPTIONS } from "./options";
 
@@ -69,6 +70,7 @@ export function editDefaults(e: EmployeeDto): FieldValues {
     emergencyContactRelation: e.emergencyContactRelation ?? "",
     emergencyContactPhone: e.emergencyContactPhone ?? "",
     probationEndDate: e.probationEndDate ?? "",
+    leaveApproverId: e.leaveApprover?.id ?? null,
     confirmationDate: e.confirmationDate ?? "",
     pan: "",
     aadhaar: "",
@@ -131,7 +133,7 @@ export function EmployeeFormSections({
   canSensitive: boolean;
   employee?: EmployeeDto;
 }) {
-  const { register, formState } = form;
+  const { register, formState, control } = form;
   const err = (k: string) => formState.errors[k]?.message as string | undefined;
 
   const text = (name: string, label: string, p: { required?: boolean; type?: string; placeholder?: string; help?: string; wide?: boolean; mono?: boolean; autoComplete?: string } = {}) => (
@@ -193,10 +195,29 @@ export function EmployeeFormSections({
           </div>
         </Section>
       ) : (
-        <Section title="Probation" description="Dates here do not change where the person works. Use Transfer for that.">
-          {text("probationEndDate", "Probation ends on", { type: "date" })}
-          {text("confirmationDate", "Confirmation date", { type: "date" })}
-        </Section>
+        <>
+          <Section title="Probation" description="Dates here do not change where the person works. Use Transfer for that.">
+            {text("probationEndDate", "Probation ends on", { type: "date" })}
+            {text("confirmationDate", "Confirmation date", { type: "date" })}
+          </Section>
+          <Section title="Approvals" description="Who decides this person's leave. Their reporting manager and anyone whose access covers them can always decide too.">
+            <Field label="Leave approver" htmlFor="leaveApproverId" error={err("leaveApproverId")} help="Optional. Add someone who should decide this person's leave in addition." className="sm:col-span-2">
+              <Controller
+                control={control}
+                name="leaveApproverId"
+                render={({ field }) => (
+                  <EmployeePicker
+                    id="leaveApproverId"
+                    excludeId={employee?.id}
+                    invalid={!!err("leaveApproverId")}
+                    value={field.value ? { id: field.value as string, label: employee?.leaveApprover && employee.leaveApprover.id === field.value ? `${employee.leaveApprover.name} (${employee.leaveApprover.employeeCode})` : "Selected approver" } : null}
+                    onChange={(v) => field.onChange(v?.id ?? null)}
+                  />
+                )}
+              />
+            </Field>
+          </Section>
+        </>
       )}
 
       {canSensitive ? (

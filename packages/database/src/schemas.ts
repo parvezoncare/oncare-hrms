@@ -276,6 +276,8 @@ export const employeeSchema = new Schema(
     dateOfJoining: nullable(Date),
     photoKey: nullable(String),
     photoMime: nullable(String),
+    /** Who decides this person's leave in addition to the people their role scope covers. Empty means the reporting manager. */
+    leaveApproverId: ref(false),
     probationEndDate: nullable(Date),
     confirmationDate: nullable(Date),
     panEnc: nullable(String),
@@ -449,6 +451,13 @@ export const leaveTypeSchema = new Schema(
     allowHalfDay: { type: Boolean, default: true },
     maxConsecutiveDays: nullable(Number),
     gender: { ...oneOf(["MALE", "FEMALE"]), default: null },
+    /** REGULAR leave has a yearly quota. COMP_OFF is credited from approved claims. WFH needs approval but never uses a balance. */
+    kind: { ...oneOf(["REGULAR", "COMP_OFF", "WFH"]), default: "REGULAR" },
+    /** Weekly offs and holidays inside the dates count as leave days. */
+    countHolidays: { type: Boolean, default: false },
+    encashable: { type: Boolean, default: false },
+    /** Most days a person can encash in one leave year. */
+    maxEncashDays: { type: Number, default: 0 },
     isActive: { type: Boolean, default: true },
   },
   stamped,
@@ -483,6 +492,8 @@ export const leaveRequestSchema = new Schema(
     employeeId: ref(),
     centreId: ref(),
     leaveTypeId: ref(),
+    /** LEAVE is time off. COMP_OFF is a claim for working on a day off. ENCASHMENT turns balance days into pay. */
+    kind: { ...oneOf(["LEAVE", "COMP_OFF", "ENCASHMENT"]), default: "LEAVE" },
     fromDate: str(),
     toDate: str(),
     halfDay: { ...oneOf(["FIRST", "SECOND"]), default: null },

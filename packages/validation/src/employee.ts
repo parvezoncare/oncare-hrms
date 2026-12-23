@@ -223,7 +223,16 @@ export type EmployeeImportRowInput = z.infer<typeof employeeImportRowSchema>;
  * blank to keep the stored value. Employment terms change through a transfer so history is kept.
  */
 export const employeeUpdateSchema = z
-  .object({ ...personal, ...optionalProfile, ...sensitive, probationEndDate: optionalDate, confirmationDate: optionalDate, customFields: customFieldValuesSchema })
+  .object({
+    ...personal,
+    ...optionalProfile,
+    ...sensitive,
+    probationEndDate: optionalDate,
+    confirmationDate: optionalDate,
+    customFields: customFieldValuesSchema,
+    /** Left out means unchanged; blank or null means the reporting manager decides. */
+    leaveApproverId: z.union([z.literal(""), idSchema]).nullish().transform((v) => (v === undefined ? undefined : v || null)),
+  })
   .superRefine((v, ctx) => {
     emergencyAllOrNone(v, ctx);
     bankAllOrNone(v, ctx);

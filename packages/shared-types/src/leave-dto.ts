@@ -11,13 +11,19 @@ export interface LeaveTypeDto {
   allowHalfDay: boolean;
   maxConsecutiveDays: number | null;
   gender: "MALE" | "FEMALE" | null;
+  /** REGULAR has a yearly quota, COMP_OFF is credited from approved claims, WFH never uses a balance. */
+  kind: "REGULAR" | "COMP_OFF" | "WFH";
+  /** Weekly offs and holidays inside the dates count as leave days. */
+  countHolidays: boolean;
+  encashable: boolean;
+  maxEncashDays: number;
   isActive: boolean;
 }
 
 export type RequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
 
 export interface LeaveBalanceDto {
-  leaveType: { id: string; code: string; name: string; paid: boolean; unlimited: boolean; allowHalfDay: boolean };
+  leaveType: { id: string; code: string; name: string; paid: boolean; unlimited: boolean; allowHalfDay: boolean; kind: "REGULAR" | "COMP_OFF" | "WFH"; encashable: boolean; maxEncashDays: number };
   /** Leave year, named by the calendar year it starts in. */
   year: number;
   /** Everything credited this year (accruals, grants, carry-forward, positive adjustments). */
@@ -41,8 +47,10 @@ export interface LeaveBalancesDto {
 
 export interface LeaveRequestDto {
   id: string;
+  /** LEAVE is time off, COMP_OFF a claim for working on a day off, ENCASHMENT balance days turned into pay. */
+  kind: "LEAVE" | "COMP_OFF" | "ENCASHMENT";
   employee: { id: string; employeeCode: string; name: string; centre: string | null };
-  leaveType: { id: string; code: string; name: string };
+  leaveType: { id: string; code: string; name: string; kind: "REGULAR" | "COMP_OFF" | "WFH" };
   fromDate: string;
   toDate: string;
   halfDay: "FIRST" | "SECOND" | null;
@@ -75,7 +83,7 @@ export interface RegularizationDto {
 
 /** One row of the approvals inbox, whichever kind of request it is. */
 export interface ApprovalItemDto {
-  type: "LEAVE" | "REGULARIZATION";
+  type: "LEAVE" | "COMP_OFF" | "ENCASHMENT" | "REGULARIZATION";
   id: string;
   employee: { id: string; employeeCode: string; name: string; centre: string | null };
   title: string;

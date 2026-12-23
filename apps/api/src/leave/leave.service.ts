@@ -1,7 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { CentreRow, EmployeeRow, LeaveLedgerRow, LeaveRequestRow, LeaveTypeRow, Tx } from "@peopleos/database";
 import { countedDays, creditsSoFar, istDateKey, leaveYearOf, leaveYearRange } from "@peopleos/business-rules";
-import type { DecisionInput, LeaveAdjustmentInput, LeaveApplyInput } from "@peopleos/validation";
+import type { CompOffClaimInput, DecisionInput, EncashmentInput, LeaveAdjustmentInput, LeaveApplyInput } from "@peopleos/validation";
 import type { LeaveBalanceDto, LeaveBalancesDto, LeaveRequestDto } from "@peopleos/shared-types";
 import { AccessService } from "../access/access.service";
 import { AuditService } from "../audit/audit.service";
@@ -15,6 +15,7 @@ import { page } from "../org/list";
 
 const BACKDATE_DAYS = 60;
 const AHEAD_DAYS = 400;
+const COMP_OFF_WINDOW_DAYS = 60;
 
 const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const sum = (rows: { days: number }[]) => Math.round(rows.reduce((a, r) => a + r.days, 0) * 100) / 100;
@@ -67,7 +68,9 @@ export class LeaveService {
    * then every accrual or grant due so far. Idempotent, so it can run on every read.
    */
   private async syncYear(employee: EmployeeRow, type: LeaveTypeRow, year: number, startMonth: number, asOf: string, tx?: Tx): Promise<void> {
-    if (type.unlimited || type.daysPerYear <= 0 || !this.eligible(type, employee)) return;
+    const compOff = type.kind === "COMP_OFF";
+    // Compensatory off has no quota, but its unused days still carry into the next year.
+    if (type.unlimited || (type.daysPerYear <= 0 && !compOff) || !this.eligible(type, employee)) return;
     // Tracking starts in the leave year the system went live; earlier years are covered by the opening balances HR enters.
     const org = await this.db.organization.findByIdOrThrow(employee.organizationId, tx);
     if (year < leaveYearOf(istDateKey(org.createdAt), startMonth)) return;
@@ -85,6 +88,7 @@ export class LeaveService {
       }
     }
 
+    if (compOff) return; // its credits come from approved claims
     const plan = creditsSoFar({ daysPerYear: type.daysPerYear, accrual: type.accrual, year, startMonth, joinDate: joined, asOf: asOf > range.to ? range.to : asOf });
     if (!plan.length) return;
     const existing = new Set((await this.db.leaveLedger.findMany({ where: { employeeId: employee.id, leaveTypeId: type.id, year, period: { $ne: null } }, tx })).filter((r) => r.kind !== "CARRY").map((r) => r.period));
@@ -98,13 +102,13 @@ export class LeaveService {
     await this.syncYear(employee, type, year, startMonth, istDateKey(new Date()), tx);
     const ledger = await this.db.leaveLedger.findMany({ where: { employeeId: employee.id, leaveTypeId: type.id, year }, tx });
     const range = leaveYearRange(year, startMonth);
-    const pendingRows = await this.db.leaveRequest.findMany({ where: { employeeId: employee.id, leaveTypeId: type.id, status: "PENDING", fromDate: { $gte: range.from, $lte: range.to } }, tx });
+    const pendingRows = await this.db.leaveRequest.findMany({ where: { employeeId: employee.id, leaveTypeId: type.id, status: "PENDING", kind: { $ne: "COMP_OFF" }, fromDate: { $gte: range.from, $lte: range.to } }, tx });
     const credited = sum(ledger.filter((r) => r.days > 0 && r.kind !== "REVERSAL"));
     const used = Math.round(-sum(ledger.filter((r) => r.kind === "USED" || r.kind === "REVERSAL")) * 100) / 100;
     const pending = sum(pendingRows);
     const balance = sum(ledger);
     return {
-      leaveType: { id: type.id, code: type.code, name: type.name, paid: type.paid, unlimited: type.unlimited, allowHalfDay: type.allowHalfDay },
+      leaveType: { id: type.id, code: type.code, name: type.name, paid: type.paid, unlimited: type.unlimited, allowHalfDay: type.allowHalfDay, kind: type.kind ?? "REGULAR", encashable: !!type.encashable, maxEncashDays: type.maxEncashDays ?? 0 },
       year,
       credited,
       used,
@@ -179,13 +183,14 @@ export class LeaveService {
     if (year !== leaveYearOf(input.toDate, startMonth)) throw AppError.badRequest("SPANS_LEAVE_YEARS", "These dates cross into the next leave year. Apply for each year separately.");
 
     const centre = await this.centreOf(employee.id);
-    const isOff = await this.dayOff(auth.organizationId, employee, centre, input.fromDate, input.toDate);
+    // Some leave (maternity, for example) counts every calendar day, weekly offs and holidays included.
+    const isOff = type.countHolidays ? () => false : await this.dayOff(auth.organizationId, employee, centre, input.fromDate, input.toDate);
     const counted = countedDays(input.fromDate, input.toDate, isOff);
     if (counted.length === 0) throw AppError.badRequest("NO_WORKING_DAYS", "Every one of these dates is already a weekly off or a holiday.");
     const days = input.halfDay ? 0.5 : counted.length;
     if (type.maxConsecutiveDays && days > type.maxConsecutiveDays) throw AppError.conflict("TOO_LONG", `${type.name} can be taken for at most ${type.maxConsecutiveDays} days at a time.`);
 
-    const overlap = await this.db.leaveRequest.findFirst({ where: { employeeId: employee.id, status: { $in: ["PENDING", "APPROVED"] }, fromDate: { $lte: input.toDate }, toDate: { $gte: input.fromDate } } });
+    const overlap = await this.db.leaveRequest.findFirst({ where: { employeeId: employee.id, status: { $in: ["PENDING", "APPROVED"] }, kind: { $nin: ["COMP_OFF", "ENCASHMENT"] }, fromDate: { $lte: input.toDate }, toDate: { $gte: input.fromDate } } });
     if (overlap) throw AppError.conflict("OVERLAP", `You already have leave from ${overlap.fromDate} to ${overlap.toDate} that overlaps these dates.`);
 
     const created = await this.db.transaction(async (tx) => {
@@ -194,13 +199,85 @@ export class LeaveService {
         if (days > (b.available ?? 0)) throw AppError.conflict("INSUFFICIENT_BALANCE", `You have ${b.available} day(s) of ${type.name} available and asked for ${days}.`, { available: b.available, requested: days });
       }
       const row = await this.db.leaveRequest.create({
-        data: { organizationId: auth.organizationId, employeeId: employee.id, centreId: centre.id, leaveTypeId: type.id, fromDate: input.fromDate, toDate: input.toDate, halfDay: input.halfDay, days, reason: input.reason, status: "PENDING" },
+        data: { organizationId: auth.organizationId, employeeId: employee.id, centreId: centre.id, leaveTypeId: type.id, kind: "LEAVE", fromDate: input.fromDate, toDate: input.toDate, halfDay: input.halfDay, days, reason: input.reason, status: "PENDING" },
         tx,
       });
       await this.audit.record({ action: "leave.apply", entityType: "LeaveRequest", entityId: row.id, actor: auth, changes: { leaveType: type.code, fromDate: row.fromDate, toDate: row.toDate, days }, meta }, tx);
       return row;
     });
     return (await this.present(auth, [created]))[0]!;
+  }
+
+  /** A person who is signed in as an active employee; the one who may ask for leave, comp-off or encashment. */
+  private async requester(auth: AuthContext): Promise<EmployeeRow> {
+    if (!auth.employeeId) throw AppError.conflict("NO_EMPLOYEE_PROFILE", "Your login is not linked to an employee record, so you cannot make this request.");
+    const employee = await this.db.employee.findFirst({ where: { id: auth.employeeId, organizationId: auth.organizationId, deletedAt: null } });
+    if (!employee || (employee.status !== "ACTIVE" && employee.status !== "ON_NOTICE")) throw AppError.conflict("EMPLOYEE_INACTIVE", "This employee record is not active.");
+    return employee;
+  }
+
+  /**
+   * Claims a day off for working on a weekly off or a holiday. Needs the worked day to be a day
+   * off for this person and to have attendance on it. When approved, the days are credited to
+   * the compensatory-off leave type, ready to be taken like any other leave.
+   */
+  async claimCompOff(auth: AuthContext, input: CompOffClaimInput, meta: RequestMeta): Promise<LeaveRequestDto> {
+    const employee = await this.requester(auth);
+    const type = await this.db.leaveType.findFirst({ where: { organizationId: auth.organizationId, kind: "COMP_OFF", isActive: true }, orderBy: { name: "asc" } });
+    if (!type || !this.eligible(type, employee)) throw AppError.conflict("NO_COMP_OFF_TYPE", "Compensatory off is not set up. Ask HR to add a leave type of that kind.");
+    const today = istDateKey(new Date());
+    if (input.workedDate > today) throw AppError.badRequest("DATE_IN_FUTURE", "You can claim only for a day you have already worked.");
+    if (input.workedDate < addDays(today, -COMP_OFF_WINDOW_DAYS)) throw AppError.badRequest("TOO_OLD", `Comp-off can be claimed for the last ${COMP_OFF_WINDOW_DAYS} days. Ask HR for an adjustment after that.`);
+    const centre = await this.centreOf(employee.id);
+    const isOff = await this.dayOff(auth.organizationId, employee, centre, input.workedDate, input.workedDate);
+    if (!isOff(input.workedDate)) throw AppError.badRequest("NOT_A_DAY_OFF", "That was a working day for you, so there is nothing to compensate.");
+    const day = await this.db.attendanceDay.findFirst({ where: { employeeId: employee.id, date: input.workedDate } });
+    if (!day || day.status === "ABSENT") throw AppError.conflict("NO_ATTENDANCE", "There is no attendance for you on that day. Punch in, or ask for an attendance correction first.");
+    const days = input.halfDay || day.status === "HALF_DAY" ? 0.5 : 1;
+    const dup = await this.db.leaveRequest.findFirst({ where: { employeeId: employee.id, kind: "COMP_OFF", fromDate: input.workedDate, status: { $in: ["PENDING", "APPROVED"] } } });
+    if (dup) throw AppError.conflict("ALREADY_CLAIMED", "You already claimed comp-off for that day.");
+    const created = await this.db.transaction(async (tx) => {
+      const row = await this.db.leaveRequest.create({
+        data: { organizationId: auth.organizationId, employeeId: employee.id, centreId: centre.id, leaveTypeId: type.id, kind: "COMP_OFF", fromDate: input.workedDate, toDate: input.workedDate, halfDay: null, days, reason: input.reason, status: "PENDING" },
+        tx,
+      });
+      await this.audit.record({ action: "leave.comp_off_claim", entityType: "LeaveRequest", entityId: row.id, actor: auth, changes: { workedDate: input.workedDate, days }, meta }, tx);
+      return row;
+    });
+    return (await this.present(auth, [created]))[0]!;
+  }
+
+  /** Asks to turn some of the balance of an encashable leave type into pay. Payroll picks up the approved days. */
+  async requestEncashment(auth: AuthContext, input: EncashmentInput, meta: RequestMeta): Promise<LeaveRequestDto> {
+    const employee = await this.requester(auth);
+    const type = await this.db.leaveType.findFirst({ where: { id: input.leaveTypeId, organizationId: auth.organizationId } });
+    if (!type || !this.eligible(type, employee)) throw AppError.badRequest("LEAVE_TYPE_NOT_AVAILABLE", "That leave type is not available to you.");
+    if (!type.encashable) throw AppError.badRequest("NOT_ENCASHABLE", `${type.name} cannot be encashed.`);
+    const startMonth = await this.startMonth(auth.organizationId);
+    const today = istDateKey(new Date());
+    const year = leaveYearOf(today, startMonth);
+    const range = leaveYearRange(year, startMonth);
+    const centre = await this.centreOf(employee.id);
+    const created = await this.db.transaction(async (tx) => {
+      const taken = sum(await this.db.leaveRequest.findMany({ where: { employeeId: employee.id, leaveTypeId: type.id, kind: "ENCASHMENT", status: { $in: ["PENDING", "APPROVED"] }, fromDate: { $gte: range.from, $lte: range.to } }, tx }));
+      if (taken + input.days > type.maxEncashDays) throw AppError.conflict("ENCASH_LIMIT", `${type.name} can be encashed for at most ${type.maxEncashDays} day(s) a year. ${taken} already requested or encashed.`, { limit: type.maxEncashDays, taken });
+      const b = await this.balanceOf(employee, type, year, startMonth, tx);
+      if (input.days > (b.available ?? 0)) throw AppError.conflict("INSUFFICIENT_BALANCE", `You have ${b.available} day(s) of ${type.name} available and asked to encash ${input.days}.`, { available: b.available, requested: input.days });
+      const row = await this.db.leaveRequest.create({
+        data: { organizationId: auth.organizationId, employeeId: employee.id, centreId: centre.id, leaveTypeId: type.id, kind: "ENCASHMENT", fromDate: today, toDate: today, halfDay: null, days: input.days, reason: input.reason, status: "PENDING" },
+        tx,
+      });
+      await this.audit.record({ action: "leave.encashment_request", entityType: "LeaveRequest", entityId: row.id, actor: auth, changes: { leaveType: type.code, days: input.days }, meta }, tx);
+      return row;
+    });
+    return (await this.present(auth, [created]))[0]!;
+  }
+
+  /** Whether the caller may decide this person's requests: their role scope covers the person, or the person named the caller as their approver. */
+  private async mayDecideFor(auth: AuthContext, employeeId: string, tx?: Tx): Promise<void> {
+    const employee = await this.db.employee.findFirst({ where: { id: employeeId, organizationId: auth.organizationId }, tx });
+    if (employee?.leaveApproverId && employee.leaveApproverId === auth.employeeId) return;
+    this.access.assertVisible(auth, "leave:approve", await this.employees.contextFor(employeeId, tx), "Leave request");
   }
 
   private async load(auth: AuthContext, id: string, tx?: Tx): Promise<LeaveRequestRow> {
@@ -212,18 +289,30 @@ export class LeaveService {
   async decide(auth: AuthContext, id: string, input: DecisionInput, meta: RequestMeta): Promise<LeaveRequestDto> {
     const decided = await this.db.transaction(async (tx) => {
       const req = await this.load(auth, id, tx);
-      this.access.assertVisible(auth, "leave:approve", await this.employees.contextFor(req.employeeId, tx), "Leave request");
+      await this.mayDecideFor(auth, req.employeeId, tx);
       if (req.employeeId === auth.employeeId) throw AppError.forbidden("SELF_APPROVAL", "You cannot decide your own request. Someone else must.");
       if (req.status !== "PENDING") throw AppError.conflict("ALREADY_DECIDED", `This request is already ${req.status.toLowerCase()}.`);
       const type = await this.db.leaveType.findByIdOrThrow(req.leaveTypeId, tx);
-      if (input.decision === "APPROVE" && !type.unlimited) {
+      if (input.decision === "APPROVE") {
         const employee = await this.db.employee.findByIdOrThrow(req.employeeId, tx);
         const startMonth = await this.startMonth(auth.organizationId, tx);
-        const year = leaveYearOf(req.fromDate, startMonth);
-        const b = await this.balanceOf(employee, type, year, startMonth, tx);
-        // Approving uses days from the balance; other waiting requests are checked when they are decided.
-        if (req.days > b.balance!) throw AppError.conflict("INSUFFICIENT_BALANCE", `The balance no longer covers ${req.days} day(s) of ${type.name}.`);
-        await this.db.leaveLedger.create({ data: { organizationId: auth.organizationId, employeeId: req.employeeId, leaveTypeId: type.id, year, kind: "USED", days: -req.days, period: null, requestId: req.id, note: null, createdById: auth.userId }, tx });
+        const entry = { organizationId: auth.organizationId, employeeId: req.employeeId, leaveTypeId: type.id, period: null, requestId: req.id, createdById: auth.userId };
+        if (req.kind === "COMP_OFF") {
+          // The credit lands in the leave year it is approved in; the period keeps a repeat approval from crediting twice.
+          const year = leaveYearOf(istDateKey(new Date()), startMonth);
+          await this.db.leaveLedger.create({ data: { ...entry, year, kind: "GRANT", days: req.days, period: `CO:${req.id}`, note: `Worked on ${req.fromDate}` }, tx });
+        } else if (req.kind === "ENCASHMENT") {
+          const year = leaveYearOf(req.fromDate, startMonth);
+          const b = await this.balanceOf(employee, type, year, startMonth, tx);
+          if (req.days > b.balance!) throw AppError.conflict("INSUFFICIENT_BALANCE", `The balance no longer covers encashing ${req.days} day(s) of ${type.name}.`);
+          await this.db.leaveLedger.create({ data: { ...entry, year, kind: "ADJUST", days: -req.days, note: "Encashed" }, tx });
+        } else if (!type.unlimited) {
+          const year = leaveYearOf(req.fromDate, startMonth);
+          const b = await this.balanceOf(employee, type, year, startMonth, tx);
+          // Approving uses days from the balance; other waiting requests are checked when they are decided.
+          if (req.days > b.balance!) throw AppError.conflict("INSUFFICIENT_BALANCE", `The balance no longer covers ${req.days} day(s) of ${type.name}.`);
+          await this.db.leaveLedger.create({ data: { ...entry, year, kind: "USED", days: -req.days, note: null }, tx });
+        }
       }
       const row = await this.db.leaveRequest.update({ where: { id }, data: { status: input.decision === "APPROVE" ? "APPROVED" : "REJECTED", decidedById: auth.userId, decidedAt: new Date(), decisionNote: input.note }, tx });
       await this.audit.record({ action: input.decision === "APPROVE" ? "leave.approve" : "leave.reject", entityType: "LeaveRequest", entityId: id, actor: auth, changes: { employeeId: req.employeeId, days: req.days, note: input.note }, meta }, tx);
@@ -240,6 +329,7 @@ export class LeaveService {
       if (req.status === "PENDING") {
         // anyone allowed above may withdraw a pending request
       } else if (req.status === "APPROVED") {
+        if (req.kind === "COMP_OFF" || req.kind === "ENCASHMENT") throw AppError.conflict("NOT_CANCELLABLE", "An approved comp-off claim or encashment cannot be cancelled here. Ask HR to adjust the balance.");
         if (own && req.fromDate <= istDateKey(new Date())) throw AppError.conflict("ALREADY_STARTED", "This leave has already started. Ask HR to cancel it.");
         const used = await this.db.leaveLedger.findFirst({ where: { requestId: req.id, kind: "USED" }, tx });
         if (used) {
@@ -278,8 +368,9 @@ export class LeaveService {
       const own = r.employeeId === auth.employeeId;
       return {
         id: r.id,
+        kind: r.kind ?? "LEAVE",
         employee: { id: e.id, employeeCode: e.employeeCode, name: `${e.firstName} ${e.lastName}`, centre: centre.get(r.centreId)?.name ?? null },
-        leaveType: { id: t.id, code: t.code, name: t.name },
+        leaveType: { id: t.id, code: t.code, name: t.name, kind: t.kind ?? "REGULAR" },
         fromDate: r.fromDate,
         toDate: r.toDate,
         halfDay: r.halfDay,
@@ -290,17 +381,22 @@ export class LeaveService {
         decidedAt: r.decidedAt?.toISOString() ?? null,
         decisionNote: r.decisionNote,
         createdAt: r.createdAt.toISOString(),
-        can: { cancel: own && (r.status === "PENDING" || (r.status === "APPROVED" && r.fromDate > today)), decide: r.status === "PENDING" && !own && approvable.has(r.employeeId) },
+        can: { cancel: own && (r.status === "PENDING" || (r.status === "APPROVED" && (r.kind ?? "LEAVE") === "LEAVE" && r.fromDate > today)), decide: r.status === "PENDING" && !own && approvable.has(r.employeeId) },
       };
     });
+  }
+
+  /** Database filter for the people whose requests the caller may decide: those their role scope covers, plus those who named them as approver. */
+  private async approveScope(auth: AuthContext): Promise<Record<string, unknown>> {
+    const visible = await this.employees.visibility(auth, "leave:approve");
+    return auth.employeeId ? { $or: [visible, { leaveApproverId: auth.employeeId }] } : visible;
   }
 
   /** Of these employees, the ones whose leave the caller may approve. */
   async approvableIds(auth: AuthContext, ids: string[]): Promise<Set<string>> {
     const unique = [...new Set(ids)];
     if (!unique.length) return new Set();
-    const visible = await this.employees.visibility(auth, "leave:approve");
-    const found = await this.db.employee.findMany({ where: { $and: [{ id: { $in: unique } }, visible] } });
+    const found = await this.db.employee.findMany({ where: { $and: [{ id: { $in: unique } }, await this.approveScope(auth)] } });
     return new Set(found.map((e) => e.id));
   }
 
@@ -316,8 +412,7 @@ export class LeaveService {
 
   /** Requests from people whose leave the caller may approve (scope of leave:approve). */
   async listForApprover(auth: AuthContext, q: { page: number; pageSize: number; status: string }) {
-    const visible = await this.employees.visibility(auth, "leave:approve");
-    const ids = (await this.db.employee.findMany({ where: { $and: [{ organizationId: auth.organizationId, deletedAt: null }, visible] } })).map((e) => e.id).filter((id) => id !== auth.employeeId);
+    const ids = (await this.db.employee.findMany({ where: { $and: [{ organizationId: auth.organizationId, deletedAt: null }, await this.approveScope(auth)] } })).map((e) => e.id).filter((id) => id !== auth.employeeId);
     const where = { organizationId: auth.organizationId, employeeId: { $in: ids }, status: q.status };
     const [total, rows] = await Promise.all([
       this.db.leaveRequest.count({ where }),
@@ -329,6 +424,6 @@ export class LeaveService {
   /** Approved leave in a range, by employee, for attendance. */
   async approvedLeaves(employeeIds: string[], from: string, to: string) {
     if (!employeeIds.length) return [];
-    return this.db.leaveRequest.findMany({ where: { employeeId: { $in: employeeIds }, status: "APPROVED", fromDate: { $lte: to }, toDate: { $gte: from } } });
+    return this.db.leaveRequest.findMany({ where: { employeeId: { $in: employeeIds }, status: "APPROVED", kind: { $nin: ["COMP_OFF", "ENCASHMENT"] }, fromDate: { $lte: to }, toDate: { $gte: from } } });
   }
 }

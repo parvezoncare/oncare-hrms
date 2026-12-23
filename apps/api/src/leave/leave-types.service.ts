@@ -35,8 +35,12 @@ export class LeaveTypesService {
   private normalise(input: LeaveTypeInput): Omit<LeaveTypeInput, "code"> {
     const { code: _code, ...rest } = input;
     void _code;
-    // A type with no limit has no quota to carry or accrue.
-    return rest.unlimited ? { ...rest, daysPerYear: 0, carryForwardMax: 0 } : rest;
+    if (rest.encashable && rest.maxEncashDays <= 0) throw AppError.badRequest("ENCASH_LIMIT_REQUIRED", "Say how many days can be encashed in a leave year.");
+    // Work from home never uses a balance; compensatory off is credited from claims, not by a quota.
+    if (rest.kind === "WFH") return { ...rest, unlimited: true, daysPerYear: 0, carryForwardMax: 0, encashable: false, maxEncashDays: 0 };
+    if (rest.kind === "COMP_OFF") return { ...rest, unlimited: false, daysPerYear: 0, accrual: "YEARLY", encashable: false, maxEncashDays: 0 };
+    // A type with no limit has no quota to carry or accrue, and nothing to encash.
+    return rest.unlimited ? { ...rest, daysPerYear: 0, carryForwardMax: 0, encashable: false, maxEncashDays: 0 } : { ...rest, maxEncashDays: rest.encashable ? rest.maxEncashDays : 0 };
   }
 
   async create(auth: AuthContext, input: LeaveTypeInput, meta: RequestMeta) {

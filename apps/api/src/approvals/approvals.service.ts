@@ -9,12 +9,13 @@ import { LeaveService } from "../leave/leave.service";
 
 const longDate = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
+const days = (n: number) => `${n} day${n === 1 ? "" : "s"}`;
 const fromLeave = (r: LeaveRequestDto): ApprovalItemDto => ({
-  type: "LEAVE",
+  type: r.kind,
   id: r.id,
   employee: r.employee,
-  title: `${r.leaveType.name}, ${r.days} day${r.days === 1 ? "" : "s"}`,
-  detail: r.fromDate === r.toDate ? `${longDate(r.fromDate)}${r.halfDay ? (r.halfDay === "FIRST" ? " (first half)" : " (second half)") : ""}` : `${longDate(r.fromDate)} to ${longDate(r.toDate)}`,
+  title: r.kind === "COMP_OFF" ? `Comp-off claim, ${days(r.days)}` : r.kind === "ENCASHMENT" ? `Leave encashment: ${r.leaveType.name}, ${days(r.days)}` : `${r.leaveType.name}, ${days(r.days)}`,
+  detail: r.kind === "COMP_OFF" ? `Worked on ${longDate(r.fromDate)}` : r.kind === "ENCASHMENT" ? `Requested on ${longDate(r.fromDate)}` : r.fromDate === r.toDate ? `${longDate(r.fromDate)}${r.halfDay ? (r.halfDay === "FIRST" ? " (first half)" : " (second half)") : ""}` : `${longDate(r.fromDate)} to ${longDate(r.toDate)}`,
   reason: r.reason,
   status: r.status,
   decidedBy: r.decidedBy,

@@ -24,6 +24,11 @@ export const leaveTypeInputSchema = z.object({
   allowHalfDay: flag.default(true),
   maxConsecutiveDays: blankToNull(z.coerce.number().int().min(1).max(365)),
   gender: blankToNull(z.enum(["MALE", "FEMALE"])),
+  kind: z.enum(["REGULAR", "COMP_OFF", "WFH"]).default("REGULAR"),
+  /** Weekly offs and holidays inside the dates count as leave days. */
+  countHolidays: flag.default(false),
+  encashable: flag.default(false),
+  maxEncashDays: z.coerce.number().min(0).max(365).multipleOf(0.5, "Use whole or half days").default(0),
 });
 export type LeaveTypeInput = z.infer<typeof leaveTypeInputSchema>;
 
@@ -41,6 +46,20 @@ export const leaveApplySchema = z
   });
 export type LeaveApplyInput = z.infer<typeof leaveApplySchema>;
 
+/** A claim for a day off in return for working on a weekly off or a holiday. */
+export const compOffClaimSchema = z.object({
+  workedDate: isoDateSchema,
+  halfDay: flag.default(false),
+  reason: requiredText(500),
+});
+export type CompOffClaimInput = z.infer<typeof compOffClaimSchema>;
+/** A request to turn leave days into pay. */
+export const encashmentSchema = z.object({
+  leaveTypeId: idSchema,
+  days: z.coerce.number().min(0.5).max(365).multipleOf(0.5, "Use whole or half days"),
+  reason: requiredText(500),
+});
+export type EncashmentInput = z.infer<typeof encashmentSchema>;
 /** Approve or reject. A rejection must say why. */
 export const decisionSchema = z
   .object({ decision: z.enum(["APPROVE", "REJECT"]), note: optionalText(300) })

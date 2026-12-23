@@ -25,7 +25,7 @@ function DecisionDialog({ item, decision, onClose }: { item: ApprovalItemDto; de
   const save = useMutation({
     mutationFn: async (v: { note: string }) => {
       const body = { decision, note: v.note };
-      await (item.type === "LEAVE" ? api.leave.decide(item.id, body) : api.regularizations.decide(item.id, body));
+      await (item.type === "REGULARIZATION" ? api.regularizations.decide(item.id, body) : api.leave.decide(item.id, body));
     },
     onSuccess: () => {
       toast.success(decision === "APPROVE" ? "Approved" : "Rejected");
@@ -171,7 +171,7 @@ export default function ApprovalsPage() {
           </div>
           <Select value={type} onChange={(e) => { setType(e.target.value); setPageNo(1); }} aria-label="Kind of request" className="max-w-48">
             <option value="">Everything</option>
-            <option value="LEAVE">Leave</option>
+            <option value="LEAVE">Leave, comp-off and encashment</option>
             <option value="REGULARIZATION">Attendance corrections</option>
           </Select>
         </div>

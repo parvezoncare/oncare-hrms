@@ -225,8 +225,10 @@ export class EmployeesService {
   async get(auth: AuthContext, id: string) {
     const { row, ctx } = await this.loadVisible(auth, id);
     const canEdit = this.access.allowed(auth, "employee:update", ctx);
+    const approver = row.leaveApproverId ? await this.db.employee.findFirst({ where: { id: row.leaveApproverId, organizationId: auth.organizationId } }) : null;
     return {
       ...toEmployeeDto(row, this.crypto, this.canReveal(auth, ctx)),
+      leaveApprover: approver ? { id: approver.id, employeeCode: approver.employeeCode, name: `${approver.firstName} ${approver.lastName}` } : null,
       customFields: await this.customFields.visible(auth.organizationId, row.customFields, this.canReveal(auth, ctx)),
       employment: row.employments[0] ? toEmploymentDto(row.employments[0]) : null,
       permissions: {
@@ -429,11 +431,17 @@ export class EmployeesService {
         probationEndDate: input.probationEndDate ? toDate(input.probationEndDate) : null,
         confirmationDate: input.confirmationDate ? toDate(input.confirmationDate) : null,
       };
-      const after = await this.db.employee.update({ where: { id }, data: { ...plainData, ...(custom ? { customFields: custom.values } : {}), ...this.seal(id, input) }, tx });
+      if (input.leaveApproverId) {
+        if (input.leaveApproverId === id) throw AppError.badRequest("APPROVER_IS_SELF", "Someone else must approve this person's leave.");
+        const approver = await this.db.employee.findFirst({ where: { id: input.leaveApproverId, organizationId: auth.organizationId, deletedAt: null }, tx });
+        if (!approver || approver.status === "ARCHIVED" || approver.status === "EXITED") throw AppError.badRequest("APPROVER_NOT_FOUND", "That leave approver does not exist or is no longer active.");
+      }
+      const approverChange = input.leaveApproverId === undefined ? {} : { leaveApproverId: input.leaveApproverId };
+      const after = await this.db.employee.update({ where: { id }, data: { ...plainData, ...approverChange, ...(custom ? { customFields: custom.values } : {}), ...this.seal(id, input) }, tx });
 
       const fmt = (row: object) => {
         const r = row as Record<string, unknown>;
-        return Object.fromEntries(Object.keys(plainData).map((k) => [k, r[k] instanceof Date ? (r[k] as Date).toISOString().slice(0, 10) : (r[k] ?? null)]));
+        return Object.fromEntries([...Object.keys(plainData), ...Object.keys(approverChange)].map((k) => [k, r[k] instanceof Date ? (r[k] as Date).toISOString().slice(0, 10) : (r[k] ?? null)]));
       };
       await this.audit.record(
         { action: "employee.update", entityType: "Employee", entityId: id, actor: auth, changes: { ...diff(fmt(before), fmt(after)), ...(sensitiveProvided.length ? { sensitiveFieldsChanged: sensitiveProvided } : {}), ...(custom?.changedKeys.length ? { customFields: custom.changedKeys } : {}) }, meta },

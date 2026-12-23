@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Param, Patch, Post, Put, Query } from "@nestjs/common";
-import { decisionSchema, idSchema, leaveAdjustmentSchema, leaveApplySchema, leaveListQuerySchema, leaveTypeInputSchema, listQuerySchema, setActiveSchema } from "@peopleos/validation";
+import { compOffClaimSchema, decisionSchema, encashmentSchema, idSchema, leaveAdjustmentSchema, leaveApplySchema, leaveListQuerySchema, leaveTypeInputSchema, listQuerySchema, setActiveSchema } from "@peopleos/validation";
 import type { AuthContext, RequestMeta } from "../common/auth-context";
 import { CurrentAuth, Meta, RequirePermission } from "../common/decorators";
 import { parse } from "../common/zod";
@@ -70,6 +70,20 @@ export class LeaveController {
   @RequirePermission("leave:apply")
   apply(@CurrentAuth() auth: AuthContext, @Body() body: unknown, @Meta() meta: RequestMeta) {
     return this.svc.apply(auth, parse(leaveApplySchema, body), meta);
+  }
+
+  /** A claim for a day off in return for working on a weekly off or a holiday. */
+  @Post("comp-off-claims")
+  @RequirePermission("leave:apply")
+  claimCompOff(@CurrentAuth() auth: AuthContext, @Body() body: unknown, @Meta() meta: RequestMeta) {
+    return this.svc.claimCompOff(auth, parse(compOffClaimSchema, body), meta);
+  }
+
+  /** A request to turn leave days into pay. */
+  @Post("encashments")
+  @RequirePermission("leave:apply")
+  requestEncashment(@CurrentAuth() auth: AuthContext, @Body() body: unknown, @Meta() meta: RequestMeta) {
+    return this.svc.requestEncashment(auth, parse(encashmentSchema, body), meta);
   }
 
   @Post("requests/:id/decision")

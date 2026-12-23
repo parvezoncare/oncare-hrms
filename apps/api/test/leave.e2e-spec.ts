@@ -353,3 +353,121 @@ describe("approvals inbox and corrections", () => {
     expect((await get(p.token, "/attendance/regularizations/me")).body.items).toHaveLength(2);
   });
 });
+
+describe("comp-off, work from home, encashment and named approvers", () => {
+  const BOSS = [{ roleKey: "REPORTING_MANAGER", scopeType: "TEAM" as const }, { roleKey: "EMPLOYEE", scopeType: "SELF" as const }];
+  const typeId = async (code: string) => (await get(admin, "/leave-types?pageSize=100")).body.items.find((t: { code: string }) => t.code === code).id as string;
+  const decide = (token: string, id: string, decision: "APPROVE" | "REJECT" = "APPROVE") => post(token, `/leave/requests/${id}/decision`, { decision, note: "ok" });
+  const lastSunday = () => {
+    let d = addDays(today(), -3);
+    while (weekdayOf(d) !== 0) d = addDays(d, -1);
+    return d;
+  };
+  const worked = (p: Person, date: string, status = "PRESENT") =>
+    ctx.db.attendanceDay.create({ data: { organizationId: ctx.orgId, employeeId: p.employeeId, centreId: s.c2.id, date, status, firstIn: new Date(`${date}T04:00:00Z`), lastOut: new Date(`${date}T12:00:00Z`), workedMinutes: 480 } });
+  const balanceOf = async (p: Person, code: string) => (await get(p.token, "/leave/me/balances")).body.items.find((i: { leaveType: { code: string } }) => i.leaveType.code === code);
+
+  it("comp-off: a day worked on a day off is claimed, approved and then taken as leave", async () => {
+    const boss = await person("c2", { grants: BOSS });
+    const w = await person("c2", { managerId: boss.employeeId });
+    const sunday = lastSunday();
+    const claim = (over: Record<string, unknown> = {}) => post(w.token, "/leave/comp-off-claims", { workedDate: sunday, reason: "Covered the ward", ...over });
+
+    expect((await claim({ workedDate: addDays(monday(-3), 2) })).body.error.code).toBe("NOT_A_DAY_OFF");
+    expect((await claim({ workedDate: addDays(today(), 3) })).body.error.code).toBe("DATE_IN_FUTURE");
+    expect((await claim()).body.error.code).toBe("NO_ATTENDANCE");
+    await worked(w, sunday);
+    const made = await claim();
+    expect(made.status).toBe(201);
+    expect(made.body).toMatchObject({ kind: "COMP_OFF", days: 1, status: "PENDING", fromDate: sunday });
+    expect((await claim()).body.error.code).toBe("ALREADY_CLAIMED");
+    // A claim is not a debit: it does not reduce what the person can take.
+    expect((await balanceOf(w, "CO")).pending).toBe(0);
+
+    expect((await decide(w.token, made.body.id)).status).toBe(403);
+    expect((await decide(boss.token, made.body.id)).body.status).toBe("APPROVED");
+    expect(await balanceOf(w, "CO")).toMatchObject({ credited: 1, balance: 1, available: 1 });
+    expect((await post(w.token, `/leave/requests/${made.body.id}/cancel`)).body.error.code).toBe("NOT_CANCELLABLE");
+
+    const off = monday(2);
+    const taken = await post(w.token, "/leave/requests", { leaveTypeId: await typeId("CO"), fromDate: off, toDate: off, reason: "Rest day" });
+    expect(taken.status).toBe(201);
+    expect((await decide(boss.token, taken.body.id)).body.status).toBe("APPROVED");
+    expect(await balanceOf(w, "CO")).toMatchObject({ used: 1, balance: 0 });
+    // The claim never shows up as leave in attendance.
+    const month = await get(w.token, `/attendance/me?month=${sunday.slice(0, 7)}`);
+    expect(month.body.days.find((d: { date: string }) => d.date === sunday).status).toBe("PRESENT");
+  });
+
+  it("a half day of work earns half a day, and the claim is listed with the leave requests", async () => {
+    const w = await person("c2");
+    const sunday = lastSunday();
+    await worked(w, sunday, "HALF_DAY");
+    const made = await post(w.token, "/leave/comp-off-claims", { workedDate: sunday, reason: "Short cover" });
+    expect(made.body.days).toBe(0.5);
+    const mine = await get(w.token, "/leave/me/requests");
+    expect(mine.body.items[0]).toMatchObject({ kind: "COMP_OFF", leaveType: { kind: "COMP_OFF" } });
+    expect((await post(w.token, `/leave/requests/${made.body.id}/cancel`)).body.status).toBe("CANCELLED");
+  });
+
+  it("work from home is approved like leave, uses no balance and counts as present", async () => {
+    const boss = await person("c2", { grants: BOSS });
+    const w = await person("c2", { managerId: boss.employeeId });
+    const day = monday(3);
+    const wfh = await post(w.token, "/leave/requests", { leaveTypeId: await typeId("WFH"), fromDate: day, toDate: addDays(day, 1), reason: "Internet installation" });
+    expect(wfh.status).toBe(201);
+    expect((await decide(boss.token, wfh.body.id)).body.status).toBe("APPROVED");
+    expect(await balanceOf(w, "WFH")).toMatchObject({ balance: null, available: null });
+    const month = await get(w.token, `/attendance/me?month=${day.slice(0, 7)}`);
+    expect(month.body.days.find((d: { date: string }) => d.date === day)).toMatchObject({ status: "PRESENT", label: "Work from home" });
+  });
+
+  it("leave types can count weekly offs and holidays: maternity runs on calendar days", async () => {
+    const w = await person("c2", { gender: "FEMALE" });
+    const from = monday(3);
+    const week = await post(w.token, "/leave/requests", { leaveTypeId: await typeId("ML"), fromDate: from, toDate: addDays(from, 6), reason: "Delivery" });
+    expect(week.body.days).toBe(7);
+    const plain = await apply(w.token, { fromDate: monday(5), toDate: addDays(monday(5), 6) });
+    expect(plain.body.days).toBeLessThan(7); // the weekly off is left out
+  });
+
+  it("encashment turns balance into pay, within the yearly limit, and needs approval", async () => {
+    const boss = await person("c2", { grants: BOSS });
+    const w = await person("c2", { managerId: boss.employeeId });
+    const enc = await post(admin, "/leave-types", { code: "ENC", name: "Encashable leave", daysPerYear: 10, accrual: "YEARLY", encashable: true, maxEncashDays: 4 });
+    expect(enc.status).toBe(201);
+    expect((await post(admin, "/leave-types", { code: "ENC2", name: "No limit", daysPerYear: 10, encashable: true, maxEncashDays: 0 })).status).toBe(400);
+    const ask = (days: number, leaveTypeId = enc.body.id) => post(w.token, "/leave/encashments", { leaveTypeId, days, reason: "Need the money" });
+
+    expect((await ask(1, tst.id)).body.error.code).toBe("NOT_ENCASHABLE");
+    const first = await ask(3);
+    expect(first.status).toBe(201);
+    expect(first.body).toMatchObject({ kind: "ENCASHMENT", days: 3, status: "PENDING" });
+    expect((await ask(2)).body.error.code).toBe("ENCASH_LIMIT");
+    expect((await balanceOf(w, "ENC"))).toMatchObject({ balance: 10, pending: 3, available: 7 });
+    expect((await decide(boss.token, first.body.id)).body.status).toBe("APPROVED");
+    expect(await balanceOf(w, "ENC")).toMatchObject({ balance: 7, available: 7 });
+    expect((await post(w.token, `/leave/requests/${first.body.id}/cancel`)).body.error.code).toBe("NOT_CANCELLABLE");
+    const second = await ask(1);
+    expect(second.status).toBe(201);
+    expect((await post(w.token, `/leave/requests/${second.body.id}/cancel`)).body.status).toBe("CANCELLED");
+    expect(await ctx.db.leaveLedger.count({ where: { requestId: first.body.id, kind: "ADJUST" } })).toBe(1);
+  });
+
+  it("a named approver can decide someone's leave even outside their role scope", async () => {
+    const named = await person("c1", { grants: [{ roleKey: "REPORTING_MANAGER", scopeType: "TEAM" }, { roleKey: "EMPLOYEE", scopeType: "SELF" }] });
+    const other = await person("c1", { grants: [{ roleKey: "REPORTING_MANAGER", scopeType: "TEAM" }, { roleKey: "EMPLOYEE", scopeType: "SELF" }] });
+    const w = await person("c2");
+    const req = await apply(w.token, { fromDate: monday(4), toDate: monday(4) });
+    expect((await decide(named.token, req.body.id)).status).toBe(404);
+
+    await ctx.db.employee.update({ where: { id: w.employeeId }, data: { leaveApproverId: named.employeeId } });
+    const shown = await get(admin, `/employees/${w.employeeId}`);
+    expect(shown.body.leaveApprover).toMatchObject({ id: named.employeeId });
+    const inbox = await get(named.token, "/approvals?status=PENDING");
+    expect(inbox.body.items.map((i: { id: string }) => i.id)).toContain(req.body.id);
+    expect((await get(other.token, "/approvals?status=PENDING")).body.items.map((i: { id: string }) => i.id)).not.toContain(req.body.id);
+    expect((await decide(other.token, req.body.id)).status).toBe(404);
+    expect((await decide(named.token, req.body.id)).body.status).toBe("APPROVED");
+  });
+});

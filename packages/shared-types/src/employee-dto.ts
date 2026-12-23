@@ -66,6 +66,8 @@ export interface EmployeeDto {
   confirmationDate: string | null;
   hasLogin: boolean;
   hasPhoto: boolean;
+  /** Decides this person's leave besides the people their role scope covers. Null means the reporting manager. */
+  leaveApprover: { id: string; employeeCode: string; name: string } | null;
   createdAt: string;
   missingForPayroll: string[];
   /** Profile details still missing (gender, date of birth, mobile, joining date). Empty when complete. */

@@ -242,18 +242,21 @@ export class AttendanceService {
     const joined = employee.dateOfJoining ? istDateKey(employee.dateOfJoining) : "1970-01-01";
     const calendar = await this.holidays.calendar(employee.organizationId, from, to);
     // Approved leave shows as LEAVE on days the person did not punch.
-    const leaves = await this.db.leaveRequest.findMany({ where: { employeeId, status: "APPROVED", fromDate: { $lte: to }, toDate: { $gte: from } } });
-    const leaveTypes = new Map((leaves.length ? await this.db.leaveType.findMany({ where: { id: { $in: [...new Set(leaves.map((l) => l.leaveTypeId))] } } }) : []).map((t) => [t.id, t.name]));
+    const leaves = await this.db.leaveRequest.findMany({ where: { employeeId, status: "APPROVED", kind: { $nin: ["COMP_OFF", "ENCASHMENT"] }, fromDate: { $lte: to }, toDate: { $gte: from } } });
+    const leaveTypes = new Map((leaves.length ? await this.db.leaveType.findMany({ where: { id: { $in: [...new Set(leaves.map((l) => l.leaveTypeId))] } } }) : []).map((t) => [t.id, t]));
     const leaveOn = (date: string) => {
       const l = leaves.find((x) => x.fromDate <= date && date <= x.toDate);
-      return l ? `${leaveTypes.get(l.leaveTypeId) ?? "Leave"}${l.halfDay ? " (half day)" : ""}` : null;
+      if (!l) return null;
+      const t = leaveTypes.get(l.leaveTypeId);
+      return { label: `${t?.name ?? "Leave"}${l.halfDay ? " (half day)" : ""}`, workFromHome: t?.kind === "WFH" };
     };
 
     const days = datesBetween(from, to).map((date): AttendanceDayDto => {
       const row = byDate.get(date);
       if (row) return dayDto(date, row, null);
       const onLeave = date >= joined ? leaveOn(date) : null;
-      if (onLeave) return dayDto(date, null, "LEAVE", false, onLeave);
+      // Work from home is approved remote work: it counts as present.
+      if (onLeave) return dayDto(date, null, onLeave.workFromHome ? "PRESENT" : "LEAVE", false, onLeave.label);
       if (date < joined || date > today) return dayDto(date, null, null);
       const holiday = centre ? calendar.nameOn(date, centre.id) : null;
       if (holiday) return dayDto(date, null, "HOLIDAY", false, holiday);
@@ -322,9 +325,9 @@ export class AttendanceService {
     const dayOf = new Map(days.map((d) => [d.employeeId, d]));
     const calendar = await this.holidays.calendar(auth.organizationId, date, date);
     const resolver = await this.shifts.resolver(people, new Map(people.flatMap((p) => { const c = centreById.get(employmentOf.get(p.id)?.centreId ?? ""); return c ? [[p.id, c] as const] : []; })), date, date);
-    const leaves = ids.length ? await this.db.leaveRequest.findMany({ where: { employeeId: { $in: ids }, status: "APPROVED", fromDate: { $lte: date }, toDate: { $gte: date } } }) : [];
+    const leaves = ids.length ? await this.db.leaveRequest.findMany({ where: { employeeId: { $in: ids }, status: "APPROVED", kind: { $nin: ["COMP_OFF", "ENCASHMENT"] }, fromDate: { $lte: date }, toDate: { $gte: date } } }) : [];
     const leaveOf = new Map(leaves.map((l) => [l.employeeId, l]));
-    const leaveTypeNames = new Map((leaves.length ? await this.db.leaveType.findMany({ where: { id: { $in: [...new Set(leaves.map((l) => l.leaveTypeId))] } } }) : []).map((t) => [t.id, t.name]));
+    const leaveTypeOf = new Map((leaves.length ? await this.db.leaveType.findMany({ where: { id: { $in: [...new Set(leaves.map((l) => l.leaveTypeId))] } } }) : []).map((t) => [t.id, t]));
 
     const rows: TeamAttendanceRowDto[] = people.map((p) => {
       const emp = employmentOf.get(p.id);
@@ -335,8 +338,10 @@ export class AttendanceService {
       const leave = leaveOf.get(p.id);
       if (row) status = row.status;
       else if (leave) {
-        status = "LEAVE";
-        label = `${leaveTypeNames.get(leave.leaveTypeId) ?? "Leave"}${leave.halfDay ? " (half day)" : ""}`;
+        const t = leaveTypeOf.get(leave.leaveTypeId);
+        // Work from home is approved remote work: it counts as present.
+        status = t?.kind === "WFH" ? "PRESENT" : "LEAVE";
+        label = `${t?.name ?? "Leave"}${leave.halfDay ? " (half day)" : ""}`;
       } else if (centre && calendar.isHoliday(date, centre.id)) {
         status = "HOLIDAY";
         label = calendar.nameOn(date, centre.id);

@@ -54,7 +54,8 @@ Legend: **Tested** = automated tests pass. **Built, untested** = code exists, no
 
 ## Built to confirm with you
 
-- Employee code format `ONC001` is provisional, as agreed.
+- Employee code format `ONC001` (prefix `ONC`, three digits) is confirmed by Oncare.
+- Leave now also covers comp-off claims, work from home (counts as present, no balance), encashment requests, calendar-day leave types and a named leave approver per employee (Employee edit > Approvals). Leave type kinds: REGULAR, COMP_OFF, WFH.
 - Session lifetimes (web 12 h, mobile 30 d) and lockout (5 attempts, 15 min) are my assumptions.
 
 ## Not started (Planned)

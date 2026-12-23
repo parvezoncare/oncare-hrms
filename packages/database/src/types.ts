@@ -9,6 +9,8 @@ export type ScopeType = "ORGANIZATION" | "LEGAL_ENTITY" | "CENTRE" | "TEAM" | "S
 export type LoginFailureReason = "UNKNOWN_USER" | "BAD_PASSWORD" | "ACCOUNT_LOCKED" | "ACCOUNT_DISABLED" | "BAD_MFA_CODE";
 export type EmployeeStatus = "PRE_JOINING" | "ACTIVE" | "ON_NOTICE" | "EXITED" | "ARCHIVED";
 export type EmploymentType = "FULL_TIME" | "PART_TIME" | "CONTRACT" | "INTERN" | "CONSULTANT";
+export type LeaveTypeKind = "REGULAR" | "COMP_OFF" | "WFH";
+export type LeaveRequestKind = "LEAVE" | "COMP_OFF" | "ENCASHMENT";
 export type Gender = "MALE" | "FEMALE" | "OTHER";
 export type MaritalStatus = "SINGLE" | "MARRIED" | "DIVORCED" | "WIDOWED";
 export type CentreType = "HEAD_OFFICE" | "HOSPITAL" | "OTHER";
@@ -223,6 +225,8 @@ export interface EmployeeRow extends Stamped {
   /** Profile photo kept in StorageService; null when there is none. */
   photoKey: string | null;
   photoMime: string | null;
+  /** Who decides this person's leave in addition to their role scope. Null means the reporting manager. */
+  leaveApproverId: string | null;
   probationEndDate: Date | null;
   confirmationDate: Date | null;
   panEnc: string | null;
@@ -367,6 +371,13 @@ export interface LeaveTypeRow {
   maxConsecutiveDays: number | null;
   /** Only for this gender (for example maternity leave). */
   gender: "MALE" | "FEMALE" | null;
+  /** REGULAR leave has a yearly quota. COMP_OFF is credited from approved claims. WFH needs approval but never uses a balance. */
+  kind: LeaveTypeKind;
+  /** Weekly offs and holidays inside the dates count as leave days. */
+  countHolidays: boolean;
+  encashable: boolean;
+  /** Most days a person can encash in one leave year. */
+  maxEncashDays: number;
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -397,6 +408,8 @@ export interface LeaveRequestRow {
   employeeId: string;
   centreId: string;
   leaveTypeId: string;
+  /** LEAVE is time off. COMP_OFF is a claim for working on a day off. ENCASHMENT turns balance days into pay. */
+  kind: LeaveRequestKind;
   fromDate: string;
   toDate: string;
   halfDay: "FIRST" | "SECOND" | null;

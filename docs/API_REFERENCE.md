@@ -116,6 +116,8 @@ Punches are append-only; HR corrects a day with a manual entry, never by editing
 | GET | `/leave/employees/:id/balances` | leave:read over the employee |
 | POST | `/leave/adjustments` `{ employeeId, leaveTypeId, days, note }` | leave:manage over the employee; note is required and audited; balance cannot go below zero |
 | POST | `/leave/requests` `{ leaveTypeId, fromDate, toDate, halfDay?, reason }` | leave:apply. Counts working days only (weekly offs, roster days off and holidays excluded); refuses overlaps, too little balance, dates before joining or more than 60 days back, and requests across two leave years |
+| POST | `/leave/comp-off-claims` `{ workedDate, halfDay?, reason }` | leave:apply. The worked date must be a weekly off or holiday for the person and have attendance (a half-day of attendance earns 0.5). Claims are listed as leave requests with `kind: COMP_OFF`; approval credits the Compensatory off leave type |
+| POST | `/leave/encashments` `{ leaveTypeId, days, reason }` | leave:apply. Only for types marked encashable, within `maxEncashDays` a leave year and the available balance. Listed with `kind: ENCASHMENT`; approval writes a negative ledger adjustment. Approved comp-off claims and encashments cannot be cancelled by the employee |
 | POST | `/leave/requests/:id/decision`; `/cancel` | decision: leave:approve over the employee, never your own. Approval re-checks the balance and writes a ledger entry. Cancel: the owner (pending, or approved and not yet started) or leave:manage (any approved) |
 | GET | `/approvals` (`status, type, page, pageSize`), `/approvals/summary` | leave:approve and/or attendance:approve: one inbox for leave and corrections from the people you may decide for |
 

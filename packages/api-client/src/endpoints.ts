@@ -124,6 +124,8 @@ export function createEndpoints(c: ApiClient) {
       adjust: (body: unknown) => c.post<LeaveBalancesDto>("/leave/adjustments", body),
       myRequests: (q?: Query) => c.get<Paginated<LeaveRequestDto>>("/leave/me/requests", q),
       apply: (body: unknown) => c.post<LeaveRequestDto>("/leave/requests", body),
+      claimCompOff: (body: unknown) => c.post<LeaveRequestDto>("/leave/comp-off-claims", body),
+      requestEncashment: (body: unknown) => c.post<LeaveRequestDto>("/leave/encashments", body),
       decide: (id: string, body: unknown) => c.post<LeaveRequestDto>(`/leave/requests/${id}/decision`, body),
       cancel: (id: string) => c.post<LeaveRequestDto>(`/leave/requests/${id}/cancel`, {}),
     },
