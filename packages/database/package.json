@@ -2,7 +2,7 @@
   "name": "@peopleos/database",
   "version": "0.1.0",
   "private": true,
-  "description": "Prisma schema, migrations, client factory and seed for PeopleOS",
+  "description": "MongoDB (Mongoose) schemas, typed repositories and bootstrap for Oncare HRMS",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
@@ -14,31 +14,21 @@
     }
   },
   "files": [
-    "dist",
-    "prisma"
+    "dist"
   ],
   "scripts": {
-    "generate": "prisma generate",
-    "build": "prisma generate \u0026\u0026 tsup",
+    "build": "tsup",
     "dev": "tsup --watch",
-    "typecheck": "prisma generate \u0026\u0026 tsc --noEmit",
-    "migrate:dev": "prisma migrate dev",
-    "migrate:deploy": "prisma migrate deploy",
-    "migrate:status": "prisma migrate status"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@peopleos/business-rules": "workspace:*",
     "@peopleos/shared-types": "workspace:*",
-    "@prisma/adapter-pg": "^7.10.1",
-    "@prisma/client": "^7.10.1",
-    "pg": "^8.16.0"
+    "mongoose": "^8.19.0"
   },
   "devDependencies": {
     "@peopleos/config": "workspace:*",
     "@types/node": "^22.0.0",
-    "@types/pg": "^8.15.0",
-    "dotenv": "^17.2.0",
-    "prisma": "^7.10.1",
     "tsup": "^8.5.0",
     "typescript": "~5.9.3"
   }

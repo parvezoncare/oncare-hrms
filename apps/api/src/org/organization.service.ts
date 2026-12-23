@@ -4,7 +4,7 @@ import { AccessService } from "../access/access.service";
 import { AuditService, diff } from "../audit/audit.service";
 import { AppError } from "../common/app-error";
 import type { AuthContext, RequestMeta } from "../common/auth-context";
-import { PRISMA, type Db } from "../infra/infra.module";
+import { DB, type Db } from "../infra/infra.module";
 import { ensureCompanyEntity } from "./company";
 
 const COMPANY_FIELDS = ["pan", "tan", "gstin", "cin", "addressLine1", "addressLine2", "city", "state", "postalCode"] as const;
@@ -12,16 +12,16 @@ const COMPANY_FIELDS = ["pan", "tan", "gstin", "cin", "addressLine1", "addressLi
 @Injectable()
 export class OrganizationService {
   constructor(
-    @Inject(PRISMA) private readonly prisma: Db,
+    @Inject(DB) private readonly db: Db,
     private readonly access: AccessService,
     private readonly audit: AuditService,
   ) {}
 
   /** The company profile: organization settings plus the company's statutory identity. */
   async get(auth: AuthContext) {
-    const org = await this.prisma.organization.findUnique({ where: { id: auth.organizationId } });
+    const org = await this.db.organization.findById(auth.organizationId);
     if (!org) throw AppError.notFound("Organization");
-    const entity = await this.prisma.legalEntity.findFirst({
+    const entity = await this.db.legalEntity.findFirst({
       where: { organizationId: org.id, deletedAt: null, isActive: true },
       orderBy: { createdAt: "asc" },
     });
@@ -31,13 +31,14 @@ export class OrganizationService {
   /** Dashboard "setup progress" numbers. Real counts, scoped to the caller's organization. */
   async setupSummary(auth: AuthContext) {
     const organizationId = auth.organizationId;
+    const active = { organizationId, isActive: true, deletedAt: null };
     const [legalEntities, centres, departments, designations, users, employees] = await Promise.all([
-      this.prisma.legalEntity.count({ where: { organizationId, isActive: true, deletedAt: null } }),
-      this.prisma.centre.count({ where: { organizationId, isActive: true, deletedAt: null } }),
-      this.prisma.department.count({ where: { organizationId, isActive: true, deletedAt: null } }),
-      this.prisma.designation.count({ where: { organizationId, isActive: true, deletedAt: null } }),
-      this.prisma.user.count({ where: { organizationId, deletedAt: null } }),
-      this.prisma.employee.count({ where: { organizationId, deletedAt: null } }),
+      this.db.legalEntity.count({ where: active }),
+      this.db.centre.count({ where: active }),
+      this.db.department.count({ where: active }),
+      this.db.designation.count({ where: active }),
+      this.db.user.count({ where: { organizationId, deletedAt: null } }),
+      this.db.employee.count({ where: { organizationId, deletedAt: null } }),
     ]);
     return { legalEntities, centres, departments, designations, users, employees };
   }
@@ -47,15 +48,16 @@ export class OrganizationService {
     const { pan, tan, gstin, cin, addressLine1, addressLine2, city, state, postalCode, ...orgFields } = input;
     const company = { pan, tan, gstin, cin, addressLine1, addressLine2, city, state, postalCode };
 
-    return this.prisma.$transaction(async (tx) => {
-      const beforeOrg = await tx.organization.findUnique({ where: { id: auth.organizationId } });
+    return this.db.transaction(async (tx) => {
+      const beforeOrg = await this.db.organization.findById(auth.organizationId, tx);
       if (!beforeOrg) throw AppError.notFound("Organization");
-      const entity = await ensureCompanyEntity(tx, beforeOrg.id);
+      const entity = await ensureCompanyEntity(this.db, beforeOrg.id, tx);
 
-      const afterOrg = await tx.organization.update({ where: { id: beforeOrg.id }, data: orgFields });
-      const afterEntity = await tx.legalEntity.update({
+      const afterOrg = await this.db.organization.update({ where: { id: beforeOrg.id }, data: orgFields, tx });
+      const afterEntity = await this.db.legalEntity.update({
         where: { id: entity.id },
         data: { ...company, name: afterOrg.name, legalName: afterOrg.legalName ?? afterOrg.name },
+        tx,
       });
       const before = { ...beforeOrg, ...Object.fromEntries(COMPANY_FIELDS.map((k) => [k, entity[k]])) };
       const after = { ...afterOrg, ...Object.fromEntries(COMPANY_FIELDS.map((k) => [k, afterEntity[k]])) };

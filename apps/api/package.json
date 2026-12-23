@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --runInBand",
     "seed": "tsx scripts/seed.ts",
+    "import:structure": "tsx scripts/import-structure.ts",
     "emails:preview": "tsx scripts/preview-emails.ts"
   },
   "dependencies": {

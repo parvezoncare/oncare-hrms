@@ -14,8 +14,6 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
-    "db:generate": "pnpm --filter @peopleos/database generate",
-    "db:migrate": "pnpm --filter @peopleos/database migrate:dev",
     "db:seed": "pnpm --filter @peopleos/api seed",
     "infra:up": "docker compose -f infrastructure/docker/docker-compose.dev.yml up -d",
     "infra:down": "docker compose -f infrastructure/docker/docker-compose.dev.yml down",

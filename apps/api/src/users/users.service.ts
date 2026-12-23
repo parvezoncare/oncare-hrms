@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import type { Prisma } from "@peopleos/database";
+import { contains, type UserRow } from "@peopleos/database";
 import { scopeKey } from "@peopleos/business-rules";
 import type { CreateUserInput, GrantInput } from "@peopleos/validation";
 import { AccessService } from "../access/access.service";
@@ -8,39 +8,16 @@ import { AppError } from "../common/app-error";
 import type { AuthContext, RequestMeta } from "../common/auth-context";
 import { hashPassword } from "../crypto/password";
 import { generateTemporaryPassword } from "../crypto/tokens";
-import { PRISMA, type Db, type Tx } from "../infra/infra.module";
+import { DB, type Db, type Tx } from "../infra/infra.module";
 import { PasswordResetService } from "../auth/password-reset.service";
 import { SessionService } from "../auth/session.service";
 import { page, skipTake } from "../org/list";
 import { RolesService } from "./roles.service";
 
-const userSelect = {
-  id: true,
-  email: true,
-  displayName: true,
-  status: true,
-  mfaEnabled: true,
-  mustChangePassword: true,
-  employeeId: true,
-  lastLoginAt: true,
-  lockedUntil: true,
-  createdAt: true,
-  grants: {
-    select: {
-      id: true,
-      scopeType: true,
-      legalEntityId: true,
-      centreId: true,
-      role: { select: { id: true, key: true, name: true } },
-      centre: { select: { id: true, name: true, code: true } },
-    },
-  },
-} satisfies Prisma.UserSelect;
-
 @Injectable()
 export class UsersService {
   constructor(
-    @Inject(PRISMA) private readonly prisma: Db,
+    @Inject(DB) private readonly db: Db,
     private readonly access: AccessService,
     private readonly audit: AuditService,
     private readonly roles: RolesService,
@@ -48,31 +25,70 @@ export class UsersService {
     private readonly passwordReset: PasswordResetService,
   ) {}
 
+  /** The public shape of a user: no password hash, MFA secret or failed-login counters. */
+  private async present(users: UserRow[], tx?: Tx) {
+    const ids = users.map((u) => u.id);
+    const assignments = ids.length ? await this.db.userRoleAssignment.findMany({ where: { userId: { $in: ids } }, orderBy: { createdAt: "asc" }, tx }) : [];
+    const roleIds = [...new Set(assignments.map((g) => g.roleId))];
+    const centreIds = [...new Set(assignments.map((g) => g.centreId).filter((c): c is string => !!c))];
+    const roles = roleIds.length ? await this.db.role.findMany({ where: { id: { $in: roleIds } }, tx }) : [];
+    const centres = centreIds.length ? await this.db.centre.findMany({ where: { id: { $in: centreIds } }, tx }) : [];
+    const roleById = new Map(roles.map((r) => [r.id, r]));
+    const centreById = new Map(centres.map((c) => [c.id, c]));
+    return users.map((u) => ({
+      id: u.id,
+      email: u.email,
+      displayName: u.displayName,
+      status: u.status,
+      mfaEnabled: u.mfaEnabled,
+      mustChangePassword: u.mustChangePassword,
+      employeeId: u.employeeId,
+      lastLoginAt: u.lastLoginAt,
+      lockedUntil: u.lockedUntil,
+      createdAt: u.createdAt,
+      grants: assignments
+        .filter((g) => g.userId === u.id)
+        .map((g) => {
+          const role = roleById.get(g.roleId);
+          const centre = g.centreId ? centreById.get(g.centreId) : undefined;
+          return {
+            id: g.id,
+            scopeType: g.scopeType,
+            legalEntityId: g.legalEntityId,
+            centreId: g.centreId,
+            role: role ? { id: role.id, key: role.key, name: role.name } : null,
+            centre: centre ? { id: centre.id, name: centre.name, code: centre.code } : null,
+          };
+        }),
+    }));
+  }
+
+  private async presentOne(id: string, tx?: Tx) {
+    const user = await this.db.user.findByIdOrThrow(id, tx);
+    return (await this.present([user], tx))[0]!;
+  }
+
   async list(auth: AuthContext, q: { page: number; pageSize: number; search?: string; status?: "ACTIVE" | "DISABLED" | "LOCKED" }) {
     this.access.assertOrganizationWide(auth, "user:read");
     const now = new Date();
-    const where: Prisma.UserWhereInput = {
+    const where = {
       organizationId: auth.organizationId,
       deletedAt: null,
-      ...(q.status === "LOCKED"
-        ? { lockedUntil: { gt: now } }
-        : q.status
-          ? { status: q.status }
-          : {}),
-      ...(q.search ? { OR: [{ email: { contains: q.search, mode: "insensitive" } }, { displayName: { contains: q.search, mode: "insensitive" } }] } : {}),
+      ...(q.status === "LOCKED" ? { lockedUntil: { $gt: now } } : q.status ? { status: q.status } : {}),
+      ...(q.search ? { $or: [{ email: contains(q.search) }, { displayName: contains(q.search) }] } : {}),
     };
-    const [total, items] = await Promise.all([
-      this.prisma.user.count({ where }),
-      this.prisma.user.findMany({ where, orderBy: { displayName: "asc" }, ...skipTake(q), select: userSelect }),
+    const [total, rows] = await Promise.all([
+      this.db.user.count({ where }),
+      this.db.user.findMany({ where, orderBy: { displayName: "asc" }, ...skipTake(q) }),
     ]);
-    return page(items, total, q);
+    return page(await this.present(rows), total, q);
   }
 
   async get(auth: AuthContext, id: string) {
     this.access.assertOrganizationWide(auth, "user:read");
-    const user = await this.prisma.user.findFirst({ where: { id, organizationId: auth.organizationId, deletedAt: null }, select: userSelect });
+    const user = await this.db.user.findFirst({ where: { id, organizationId: auth.organizationId, deletedAt: null } });
     if (!user) throw AppError.notFound("User");
-    return user;
+    return (await this.present([user]))[0]!;
   }
 
   /** Validates every grant (existence, org membership, escalation) before anything is written. */
@@ -104,18 +120,18 @@ export class UsersService {
     await this.validateGrants(auth, input.grants);
 
     if (input.employeeId) {
-      const emp = await this.prisma.employee.findFirst({ where: { id: input.employeeId, organizationId: auth.organizationId, deletedAt: null }, include: { user: { select: { id: true } } } });
+      const emp = await this.db.employee.findFirst({ where: { id: input.employeeId, organizationId: auth.organizationId, deletedAt: null } });
       if (!emp) throw AppError.badRequest("EMPLOYEE_NOT_FOUND", "Employee does not exist");
-      if (emp.user) throw AppError.conflict("EMPLOYEE_ALREADY_LINKED", "That employee already has a user account");
+      if (await this.db.user.findFirst({ where: { employeeId: emp.id } })) throw AppError.conflict("EMPLOYEE_ALREADY_LINKED", "That employee already has a user account");
     }
-    if (await this.prisma.user.findUnique({ where: { email: input.email }, select: { id: true } })) {
+    if (await this.db.user.findFirst({ where: { email: input.email } })) {
       throw AppError.conflict("EMAIL_IN_USE", "A user with this email already exists");
     }
 
     const temporaryPassword = generateTemporaryPassword();
     const passwordHash = await hashPassword(temporaryPassword);
-    const user = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.user.create({
+    const user = await this.db.transaction(async (tx) => {
+      const created = await this.db.user.create({
         data: {
           organizationId: auth.organizationId,
           email: input.email,
@@ -124,13 +140,14 @@ export class UsersService {
           passwordHash,
           mustChangePassword: true,
         },
+        tx,
       });
-      if (input.grants.length) await tx.userRoleAssignment.createMany({ data: this.grantRows(created.id, auth.userId, input.grants) });
+      if (input.grants.length) await this.db.userRoleAssignment.createMany({ data: this.grantRows(created.id, auth.userId, input.grants), tx });
       await this.audit.record(
         { action: "user.create", entityType: "User", entityId: created.id, actor: auth, changes: { email: created.email, grants: input.grants.length }, meta },
         tx,
       );
-      return tx.user.findUniqueOrThrow({ where: { id: created.id }, select: userSelect });
+      return this.presentOne(created.id, tx);
     });
     // The temporary password is returned exactly once and is never stored in clear text.
     let invite: { requested: boolean; delivered: boolean; reason?: string } = { requested: false, delivered: false };
@@ -141,65 +158,68 @@ export class UsersService {
     return { user, temporaryPassword, invite };
   }
 
+  /** The id of the organization's Super Admin role, if it exists. */
+  private async superAdminRoleId(organizationId: string, tx?: Tx): Promise<string | null> {
+    return (await this.db.role.findFirst({ where: { organizationId, key: "SUPER_ADMIN" }, tx }))?.id ?? null;
+  }
+
   /** True if removing/disabling `userId` would leave the organization without an active Super Admin. */
-  private async wouldRemoveLastSuperAdmin(tx: Tx | Db, auth: AuthContext, userId: string): Promise<boolean> {
-    const others = await tx.user.count({
-      where: {
-        organizationId: auth.organizationId,
-        id: { not: userId },
-        status: "ACTIVE",
-        deletedAt: null,
-        grants: { some: { scopeType: "ORGANIZATION", role: { key: "SUPER_ADMIN" } } },
-      },
+  private async wouldRemoveLastSuperAdmin(auth: AuthContext, userId: string, tx?: Tx): Promise<boolean> {
+    const roleId = await this.superAdminRoleId(auth.organizationId, tx);
+    if (!roleId) return true;
+    const holders = await this.db.userRoleAssignment.distinct("userId", { roleId, scopeType: "ORGANIZATION" }, tx);
+    const others = await this.db.user.count({
+      where: { organizationId: auth.organizationId, id: { $in: holders, $ne: userId }, status: "ACTIVE", deletedAt: null },
+      tx,
     });
     return others === 0;
   }
 
   async setStatus(auth: AuthContext, id: string, status: "ACTIVE" | "DISABLED", meta: RequestMeta) {
     this.access.assertOrganizationWide(auth, "user:manage");
-    return this.prisma.$transaction(async (tx) => {
-      const user = await tx.user.findFirst({ where: { id, organizationId: auth.organizationId, deletedAt: null }, include: { grants: { include: { role: true } } } });
+    const result = await this.db.transaction(async (tx) => {
+      const user = await this.db.user.findFirst({ where: { id, organizationId: auth.organizationId, deletedAt: null }, tx });
       if (!user) throw AppError.notFound("User");
       if (status === "DISABLED") {
         if (user.id === auth.userId) throw AppError.conflict("CANNOT_DISABLE_SELF", "You cannot disable your own account");
-        const isSuper = user.grants.some((g) => g.role.key === "SUPER_ADMIN" && g.scopeType === "ORGANIZATION");
-        if (isSuper && (await this.wouldRemoveLastSuperAdmin(tx, auth, id))) {
+        const superId = await this.superAdminRoleId(auth.organizationId, tx);
+        const isSuper = !!superId && (await this.db.userRoleAssignment.count({ where: { userId: id, roleId: superId, scopeType: "ORGANIZATION" }, tx })) > 0;
+        if (isSuper && (await this.wouldRemoveLastSuperAdmin(auth, id, tx))) {
           throw AppError.conflict("LAST_SUPER_ADMIN", "At least one active Super Admin must remain");
         }
       }
-      await tx.user.update({
+      await this.db.user.update({
         where: { id },
         data: status === "ACTIVE" ? { status, failedLoginCount: 0, lockedUntil: null } : { status },
+        tx,
       });
       await this.audit.record(
         { action: status === "ACTIVE" ? "user.enable" : "user.disable", entityType: "User", entityId: id, actor: auth, changes: { from: user.status, to: status }, meta },
         tx,
       );
-      return tx.user.findUniqueOrThrow({ where: { id }, select: userSelect });
-    }).then(async (u) => {
-      if (status === "DISABLED") await this.sessions.revokeAllForUser(id, "USER_DISABLED");
-      return u;
+      return this.presentOne(id, tx);
     });
+    if (status === "DISABLED") await this.sessions.revokeAllForUser(id, "USER_DISABLED");
+    return result;
   }
 
   async replaceGrants(auth: AuthContext, id: string, grants: GrantInput[], meta: RequestMeta) {
     this.access.assertOrganizationWide(auth, "role:manage");
     await this.validateGrants(auth, grants);
-    return this.prisma.$transaction(async (tx) => {
-      const user = await tx.user.findFirst({ where: { id, organizationId: auth.organizationId, deletedAt: null }, select: { id: true } });
+    return this.db.transaction(async (tx) => {
+      const user = await this.db.user.findFirst({ where: { id, organizationId: auth.organizationId, deletedAt: null }, tx });
       if (!user) throw AppError.notFound("User");
-      const before = await tx.userRoleAssignment.findMany({ where: { userId: id }, include: { role: { select: { key: true } } } });
-      const hadSuper = before.some((g) => g.role.key === "SUPER_ADMIN" && g.scopeType === "ORGANIZATION");
-      const superRole = await tx.role.findFirst({ where: { organizationId: auth.organizationId, key: "SUPER_ADMIN" }, select: { id: true } });
-      const willHaveSuper = grants.some((g) => g.roleId === superRole?.id && g.scopeType === "ORGANIZATION");
-      if (hadSuper && !willHaveSuper && (await this.wouldRemoveLastSuperAdmin(tx, auth, id))) {
+      const before = await this.db.userRoleAssignment.findMany({ where: { userId: id }, tx });
+      const superId = await this.superAdminRoleId(auth.organizationId, tx);
+      const hadSuper = before.some((g) => g.roleId === superId && g.scopeType === "ORGANIZATION");
+      const willHaveSuper = grants.some((g) => g.roleId === superId && g.scopeType === "ORGANIZATION");
+      if (hadSuper && !willHaveSuper && (await this.wouldRemoveLastSuperAdmin(auth, id, tx))) {
         throw AppError.conflict("LAST_SUPER_ADMIN", "At least one active Super Admin must remain");
       }
-      // A caller may not strip another admin's access with a role they could not have granted;
-      // but removal of a weaker or equal role is fine. Escalation was already checked for the new set.
-      await tx.userRoleAssignment.deleteMany({ where: { userId: id } });
-      if (grants.length) await tx.userRoleAssignment.createMany({ data: this.grantRows(id, auth.userId, grants) });
-      const roleKeyOf = new Map((await tx.role.findMany({ where: { organizationId: auth.organizationId }, select: { id: true, key: true } })).map((r) => [r.id, r.key]));
+      // Escalation was already checked for the new set; removing a weaker or equal role is fine.
+      await this.db.userRoleAssignment.deleteMany({ where: { userId: id }, tx });
+      if (grants.length) await this.db.userRoleAssignment.createMany({ data: this.grantRows(id, auth.userId, grants), tx });
+      const roleKeyOf = new Map((await this.db.role.findMany({ where: { organizationId: auth.organizationId }, tx })).map((r) => [r.id, r.key]));
       await this.audit.record(
         {
           action: "user.grants_replaced",
@@ -207,29 +227,27 @@ export class UsersService {
           entityId: id,
           actor: auth,
           changes: {
-            before: before.map((g) => ({ role: g.role.key, scope: g.scopeKey })),
+            before: before.map((g) => ({ role: roleKeyOf.get(g.roleId), scope: g.scopeKey })),
             after: grants.map((g) => ({ role: roleKeyOf.get(g.roleId), scope: scopeKey(g) })),
           },
           meta,
         },
         tx,
       );
-      return tx.user.findUniqueOrThrow({ where: { id }, select: userSelect });
+      return this.presentOne(id, tx);
     });
   }
 
   /** Admin-initiated reset: new one-time password, forced change, all sessions revoked. */
   async resetPassword(auth: AuthContext, id: string, meta: RequestMeta) {
     this.access.assertOrganizationWide(auth, "user:manage");
-    const user = await this.prisma.user.findFirst({ where: { id, organizationId: auth.organizationId, deletedAt: null } });
+    const user = await this.db.user.findFirst({ where: { id, organizationId: auth.organizationId, deletedAt: null } });
     if (!user) throw AppError.notFound("User");
     if (user.id === auth.userId) throw AppError.conflict("USE_CHANGE_PASSWORD", "Use change password for your own account");
     const temporaryPassword = generateTemporaryPassword();
-    await this.prisma.$transaction(async (tx) => {
-      await tx.user.update({
-        where: { id },
-        data: { passwordHash: await hashPassword(temporaryPassword), mustChangePassword: true, failedLoginCount: 0, lockedUntil: null },
-      });
+    const passwordHash = await hashPassword(temporaryPassword);
+    await this.db.transaction(async (tx) => {
+      await this.db.user.update({ where: { id }, data: { passwordHash, mustChangePassword: true, failedLoginCount: 0, lockedUntil: null }, tx });
       await this.audit.record({ action: "user.password_reset", entityType: "User", entityId: id, actor: auth, meta }, tx);
     });
     await this.sessions.revokeAllForUser(id, "PASSWORD_RESET");
@@ -238,10 +256,10 @@ export class UsersService {
 
   async resetMfa(auth: AuthContext, id: string, meta: RequestMeta) {
     this.access.assertOrganizationWide(auth, "user:manage");
-    const user = await this.prisma.user.findFirst({ where: { id, organizationId: auth.organizationId, deletedAt: null } });
+    const user = await this.db.user.findFirst({ where: { id, organizationId: auth.organizationId, deletedAt: null } });
     if (!user) throw AppError.notFound("User");
-    await this.prisma.$transaction(async (tx) => {
-      await tx.user.update({ where: { id }, data: { mfaEnabled: false, mfaSecretEnc: null, mfaLastStep: null } });
+    await this.db.transaction(async (tx) => {
+      await this.db.user.update({ where: { id }, data: { mfaEnabled: false, mfaSecretEnc: null, mfaLastStep: null }, tx });
       await this.audit.record({ action: "user.mfa_reset", entityType: "User", entityId: id, actor: auth, meta }, tx);
     });
     await this.sessions.revokeAllForUser(id, "MFA_RESET");
@@ -249,7 +267,7 @@ export class UsersService {
 
   async revokeSessions(auth: AuthContext, id: string, meta: RequestMeta) {
     this.access.assertOrganizationWide(auth, "session:revoke_any");
-    const user = await this.prisma.user.findFirst({ where: { id, organizationId: auth.organizationId, deletedAt: null }, select: { id: true } });
+    const user = await this.db.user.findFirst({ where: { id, organizationId: auth.organizationId, deletedAt: null } });
     if (!user) throw AppError.notFound("User");
     const revoked = await this.sessions.revokeAllForUser(id, "ADMIN_REVOKED");
     await this.audit.record({ action: "user.sessions_revoked", entityType: "User", entityId: id, actor: auth, changes: { revoked }, meta });
@@ -258,14 +276,9 @@ export class UsersService {
 
   async loginHistory(auth: AuthContext, id: string) {
     this.access.assertOrganizationWide(auth, "user:read");
-    const user = await this.prisma.user.findFirst({ where: { id, organizationId: auth.organizationId }, select: { id: true } });
+    const user = await this.db.user.findFirst({ where: { id, organizationId: auth.organizationId } });
     if (!user) throw AppError.notFound("User");
-    const items = await this.prisma.loginHistory.findMany({
-      where: { userId: id },
-      orderBy: { createdAt: "desc" },
-      take: 50,
-      select: { id: true, success: true, failureReason: true, ipAddress: true, userAgent: true, createdAt: true },
-    });
-    return { items };
+    const rows = await this.db.loginHistory.findMany({ where: { userId: id }, orderBy: { createdAt: "desc" }, take: 50 });
+    return { items: rows.map((r) => ({ id: r.id, success: r.success, failureReason: r.failureReason, ipAddress: r.ipAddress, userAgent: r.userAgent, createdAt: r.createdAt })) };
   }
 }

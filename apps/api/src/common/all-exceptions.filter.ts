@@ -1,6 +1,7 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from "@nestjs/common";
 import { ThrottlerException } from "@nestjs/throttler";
 import type { Request, Response } from "express";
+import { RecordNotFoundError } from "@peopleos/database";
 import { ZodError } from "zod";
 import { AppError } from "./app-error";
 
@@ -42,15 +43,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
     if (e instanceof ThrottlerException) {
       return { status: HttpStatus.TOO_MANY_REQUESTS, code: "RATE_LIMITED", message: "Too many requests. Try again shortly." };
     }
-    if (isPrismaKnownError(e)) {
-      if (e.code === "P2002") {
-        return { status: HttpStatus.CONFLICT, code: "ALREADY_EXISTS", message: "A record with the same unique value already exists" };
-      }
-      if (e.code === "P2025") return { status: HttpStatus.NOT_FOUND, code: "NOT_FOUND", message: "Record not found" };
-      if (e.code === "P2003") {
-        return { status: HttpStatus.CONFLICT, code: "REFERENCE_CONFLICT", message: "The record is referenced by or references missing data" };
-      }
+    if (isDuplicateKeyError(e)) {
+      return { status: HttpStatus.CONFLICT, code: "ALREADY_EXISTS", message: "A record with the same unique value already exists" };
     }
+    if (e instanceof RecordNotFoundError) return { status: HttpStatus.NOT_FOUND, code: "NOT_FOUND", message: "Record not found" };
     if (e instanceof HttpException) {
       const status = e.getStatus();
       const body = e.getResponse();
@@ -69,7 +65,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
   }
 }
 
-/** Structural check: avoids depending on the Prisma runtime class identity across bundles. */
-function isPrismaKnownError(e: unknown): e is { name: string; code: string } {
-  return typeof e === "object" && e !== null && (e as { name?: string }).name === "PrismaClientKnownRequestError" && typeof (e as { code?: unknown }).code === "string";
+/** MongoDB unique-index violation (structural check: no dependence on driver class identity). */
+function isDuplicateKeyError(e: unknown): boolean {
+  return typeof e === "object" && e !== null && (e as { code?: unknown }).code === 11000;
 }

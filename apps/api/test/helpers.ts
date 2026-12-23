@@ -2,10 +2,9 @@ import "reflect-metadata";
 import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import request from "supertest";
-import { createPrismaClient, type PrismaClient } from "@peopleos/database";
+import { Database } from "@peopleos/database";
 import { SYSTEM_ROLES, type RoleKey, type ScopeType } from "@peopleos/shared-types";
 import { scopeKey } from "@peopleos/business-rules";
-import { PRISMA } from "../src/infra/infra.module";
 import { hashPassword } from "../src/crypto/password";
 import { bootstrapOrganization } from "../src/seed/bootstrap-org";
 
@@ -15,7 +14,7 @@ export const ORIGIN = "http://localhost:3000";
 
 export interface TestContext {
   app: INestApplication;
-  prisma: PrismaClient;
+  db: Database;
   orgId: string;
   /** Emails the application tried to send (captured; nothing leaves the machine). */
   outbox: { to: string; subject: string; text: string; html: string }[];
@@ -25,19 +24,19 @@ export interface TestContext {
 
 /** Boots the real application module with the production HTTP pipeline against the test database. */
 export async function createTestContext(): Promise<TestContext> {
-  // Imported lazily so setup-env has already pointed DATABASE_URL at the test database.
+  // Imported lazily so setup-env has already pointed MONGODB_URI at the test database.
   const { AppModule } = await import("../src/app.module");
   const { configureApp } = await import("../src/bootstrap-app");
 
-  const prisma = createPrismaClient({ connectionString: process.env.DATABASE_URL! });
-  await resetDatabase(prisma);
-  const boot = await bootstrapOrganization(prisma, {
+  const db = await new Database({ uri: process.env.MONGODB_URI! }).connect();
+  await db.resetForTests();
+  const boot = await bootstrapOrganization(db, {
     organizationName: "Test Org",
     adminEmail: ADMIN_EMAIL,
     adminPassword: PASSWORD,
   });
   // The seeded admin must change the password at first login; tests want a ready-to-use admin.
-  await prisma.user.update({ where: { email: ADMIN_EMAIL }, data: { mustChangePassword: false } });
+  await db.user.update({ where: { email: ADMIN_EMAIL }, data: { mustChangePassword: false } });
 
   const { EmailService } = await import("../src/email/email.service");
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -47,22 +46,15 @@ export async function createTestContext(): Promise<TestContext> {
 
   return {
     app,
-    prisma,
+    db,
     orgId: boot.organizationId,
     outbox: app.get(EmailService).outbox,
     http: () => request(app.getHttpServer()),
     close: async () => {
       await app.close();
-      await prisma.$disconnect();
+      await db.disconnect();
     },
   };
-}
-
-export async function resetDatabase(prisma: PrismaClient): Promise<void> {
-  const tables = await prisma.$queryRaw<{ tablename: string }[]>`
-    SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
-  const list = tables.map((t) => `"${t.tablename}"`).join(", ");
-  await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${list} RESTART IDENTITY CASCADE`);
 }
 
 export interface GrantSpec {
@@ -80,7 +72,7 @@ export async function createUser(
   opts: { email?: string; password?: string; grants?: GrantSpec[]; mustChangePassword?: boolean; displayName?: string; employeeId?: string },
 ) {
   const email = opts.email ?? uniqueEmail("user");
-  const user = await ctx.prisma.user.create({
+  const user = await ctx.db.user.create({
     data: {
       organizationId: ctx.orgId,
       email,
@@ -91,10 +83,10 @@ export async function createUser(
     },
   });
   for (const g of opts.grants ?? []) {
-    const role = await ctx.prisma.role.findUniqueOrThrow({ where: { organizationId_key: { organizationId: ctx.orgId, key: g.roleKey } } });
+    const role = await ctx.db.role.findFirstOrThrow({ where: { organizationId: ctx.orgId, key: g.roleKey } });
     const scopeType = g.scopeType ?? SYSTEM_ROLES.find((r) => r.key === g.roleKey)?.defaultScope ?? "ORGANIZATION";
     const shape = { scopeType, centreId: g.centreId ?? null, legalEntityId: g.legalEntityId ?? null };
-    await ctx.prisma.userRoleAssignment.create({
+    await ctx.db.userRoleAssignment.create({
       data: { userId: user.id, roleId: role.id, scopeType, scopeKey: scopeKey(shape), centreId: shape.centreId, legalEntityId: shape.legalEntityId },
     });
   }
@@ -118,11 +110,11 @@ export async function loginAdmin(ctx: TestContext) {
 
 /** Creates organization structure directly in the database for a test. */
 export async function createStructure(ctx: TestContext) {
-  const le = await ctx.prisma.legalEntity.create({ data: { organizationId: ctx.orgId, code: "LE1", name: "Entity One", legalName: "Entity One Pvt Ltd" } });
-  const le2 = await ctx.prisma.legalEntity.create({ data: { organizationId: ctx.orgId, code: "LE2", name: "Entity Two", legalName: "Entity Two Pvt Ltd" } });
-  const c1 = await ctx.prisma.centre.create({ data: { organizationId: ctx.orgId, legalEntityId: le.id, code: "C1", name: "Centre One" } });
-  const c2 = await ctx.prisma.centre.create({ data: { organizationId: ctx.orgId, legalEntityId: le.id, code: "C2", name: "Centre Two" } });
-  const c3 = await ctx.prisma.centre.create({ data: { organizationId: ctx.orgId, legalEntityId: le2.id, code: "C3", name: "Centre Three" } });
+  const le = await ctx.db.legalEntity.create({ data: { organizationId: ctx.orgId, code: "LE1", name: "Entity One", legalName: "Entity One Pvt Ltd" } });
+  const le2 = await ctx.db.legalEntity.create({ data: { organizationId: ctx.orgId, code: "LE2", name: "Entity Two", legalName: "Entity Two Pvt Ltd" } });
+  const c1 = await ctx.db.centre.create({ data: { organizationId: ctx.orgId, legalEntityId: le.id, code: "C1", name: "Centre One" } });
+  const c2 = await ctx.db.centre.create({ data: { organizationId: ctx.orgId, legalEntityId: le.id, code: "C2", name: "Centre Two" } });
+  const c3 = await ctx.db.centre.create({ data: { organizationId: ctx.orgId, legalEntityId: le2.id, code: "C3", name: "Centre Three" } });
   return { le, le2, c1, c2, c3 };
 }
 

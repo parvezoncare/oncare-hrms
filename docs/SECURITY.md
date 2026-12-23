@@ -14,7 +14,7 @@
   MFA   TOTP (RFC 6238, tested against RFC vectors), ±1 step window, replay blocked, secret encrypted with AES-256-GCM bound to the user id  
   Authorization   Every endpoint is deny-by-default behind the global guard; scope is evaluated server-side against the resource. Frontend permission hints are cosmetic  
   Privilege escalation   Grant/role changes require holding the same permissions in a covering scope; Super Admin role is immutable; the last active Super Admin cannot be disabled or demoted  
-  Audit   Append-only (database trigger). Secrets redacted by key pattern. Written in the same transaction as the change  
+  Audit   Append-only (schema guard in the application; database user limited to insert and find in production). Secrets redacted by key pattern. Written in the same transaction as the change  
   Transport/headers   Helmet on API; security headers on web; request ids; auth headers and cookies redacted from logs  
   Input validation   zod on every request body and query; unknown ids rejected as 422  
 

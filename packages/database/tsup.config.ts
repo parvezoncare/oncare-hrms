@@ -6,7 +6,5 @@ export default defineConfig({
   dts: true,
   clean: true,
   sourcemap: true,
-  // The generated Prisma client is bundled into dist; the adapter and driver stay external.
-  external: ["@prisma/client", "@prisma/adapter-pg", "pg"],
-  noExternal: [],
+  external: ["mongoose", "mongodb"],
 });

@@ -1,0 +1,100 @@
+import mongoose, { type Connection } from "mongoose";
+import { Repo, type Tx } from "./repo";
+import * as s from "./schemas";
+import type * as T from "./types";
+
+export interface DatabaseOptions {
+  uri: string;
+  /** Pool size. Defaults to the driver default. */
+  maxPoolSize?: number;
+}
+
+mongoose.set("strictQuery", false);
+
+/**
+ * One MongoDB connection plus a typed repository per collection. Multi-document writes go
+ * through `transaction`, which needs a replica set (a single-node one is enough for development).
+ */
+export class Database {
+  private conn: Connection;
+
+  readonly organization: Repo<T.OrganizationRow>;
+  readonly legalEntity: Repo<T.LegalEntityRow>;
+  readonly centre: Repo<T.CentreRow>;
+  readonly department: Repo<T.DepartmentRow>;
+  readonly designation: Repo<T.DesignationRow>;
+  readonly user: Repo<T.UserRow>;
+  readonly role: Repo<T.RoleRow>;
+  readonly userRoleAssignment: Repo<T.UserRoleAssignmentRow>;
+  readonly session: Repo<T.SessionRow>;
+  readonly loginHistory: Repo<T.LoginHistoryRow>;
+  readonly passwordResetToken: Repo<T.PasswordResetTokenRow>;
+  readonly employee: Repo<T.EmployeeRow>;
+  readonly employment: Repo<T.EmploymentRow>;
+  readonly auditLog: Repo<T.AuditLogRow>;
+
+  private readonly repos: Repo<{ id: string }>[];
+
+  constructor(private readonly options: DatabaseOptions) {
+    this.conn = mongoose.createConnection(options.uri, { maxPoolSize: options.maxPoolSize, autoIndex: false, autoCreate: false });
+    const r = <Row extends { id: string }>(name: string, schema: mongoose.Schema) => new Repo<Row>(this.conn.model(name, schema), name);
+    this.organization = r("Organization", s.organizationSchema);
+    this.legalEntity = r("LegalEntity", s.legalEntitySchema);
+    this.centre = r("Centre", s.centreSchema);
+    this.department = r("Department", s.departmentSchema);
+    this.designation = r("Designation", s.designationSchema);
+    this.user = r("User", s.userSchema);
+    this.role = r("Role", s.roleSchema);
+    this.userRoleAssignment = r("UserRoleAssignment", s.userRoleAssignmentSchema);
+    this.session = r("Session", s.sessionSchema);
+    this.loginHistory = r("LoginHistory", s.loginHistorySchema);
+    this.passwordResetToken = r("PasswordResetToken", s.passwordResetTokenSchema);
+    this.employee = r("Employee", s.employeeSchema);
+    this.employment = r("Employment", s.employmentSchema);
+    this.auditLog = r("AuditLog", s.auditLogSchema);
+    this.repos = [
+      this.organization, this.legalEntity, this.centre, this.department, this.designation, this.user, this.role,
+      this.userRoleAssignment, this.session, this.loginHistory, this.passwordResetToken, this.employee, this.employment, this.auditLog,
+    ] as Repo<{ id: string }>[];
+  }
+
+  /** Connects and makes sure every collection and index exists (safe to run on every start). */
+  async connect(): Promise<this> {
+    await this.conn.asPromise();
+    for (const repo of this.repos) {
+      await repo.model.createCollection().catch((e: { codeName?: string }) => {
+        if (e?.codeName !== "NamespaceExists") throw e;
+      });
+      await repo.model.syncIndexes();
+    }
+    return this;
+  }
+
+  async disconnect(): Promise<void> {
+    await this.conn.close();
+  }
+
+  /** Cheap liveness check for the readiness probe. */
+  async ping(): Promise<void> {
+    await this.conn.db!.admin().ping();
+  }
+
+  /**
+   * Runs `fn` in a transaction: everything it writes with the given `tx` commits together or not
+   * at all. The callback may run more than once if MongoDB reports a transient conflict, so keep
+   * side effects (emails, network calls) outside it.
+   */
+  transaction<R>(fn: (tx: Tx) => Promise<R>): Promise<R> {
+    return this.conn.transaction(fn);
+  }
+
+  /**
+   * Test helper: empties every collection through the driver (bypassing the audit log's
+   * append-only guard, which applies to application writes only).
+   */
+  async resetForTests(): Promise<void> {
+    for (const repo of this.repos) await repo.model.collection.deleteMany({});
+  }
+}
+
+export type { Tx };

@@ -50,7 +50,7 @@ describe("login", () => {
     const u = await createUser(ctx, {});
     await post("/auth/login", { email: u.email, password: "bad-password-1A!" });
     await login(ctx, u.email);
-    const rows = await ctx.prisma.loginHistory.findMany({ where: { userId: u.id }, orderBy: { createdAt: "asc" } });
+    const rows = await ctx.db.loginHistory.findMany({ where: { userId: u.id }, orderBy: { createdAt: "asc" } });
     expect(rows.map((r) => [r.success, r.failureReason])).toEqual([
       [false, "BAD_PASSWORD"],
       [true, null],
@@ -71,13 +71,13 @@ describe("login", () => {
     const locked = await post("/auth/login", { email: u.email, password: u.password });
     expect(locked.status).toBe(423);
     expect(locked.body.error.code).toBe("ACCOUNT_LOCKED");
-    const audit = await ctx.prisma.auditLog.findFirst({ where: { action: "auth.account_locked", entityId: u.id } });
+    const audit = await ctx.db.auditLog.findFirst({ where: { action: "auth.account_locked", entityId: u.id } });
     expect(audit).not.toBeNull();
   });
 
   it("does not let a disabled user sign in", async () => {
     const u = await createUser(ctx, {});
-    await ctx.prisma.user.update({ where: { id: u.id }, data: { status: "DISABLED" } });
+    await ctx.db.user.update({ where: { id: u.id }, data: { status: "DISABLED" } });
     const res = await post("/auth/login", { email: u.email, password: u.password });
     expect(res.status).toBe(401);
     expect(res.body.error.code).toBe("INVALID_CREDENTIALS");
@@ -154,7 +154,7 @@ describe("refresh token rotation", () => {
     const reuse = await post("/auth/refresh", { refreshToken: first.refreshToken });
     expect(reuse.status).toBe(401);
     expect((await ctx.http().get("/api/v1/auth/me").set(bearer(r1.body.accessToken))).status).toBe(401);
-    expect(await ctx.prisma.auditLog.count({ where: { action: "auth.refresh_reuse_detected" } })).toBeGreaterThan(0);
+    expect(await ctx.db.auditLog.count({ where: { action: "auth.refresh_reuse_detected" } })).toBeGreaterThan(0);
   });
 
   it("rejects garbage refresh tokens", async () => {
@@ -185,7 +185,7 @@ describe("session revocation", () => {
   it("disabling a user kills existing sessions at once", async () => {
     const u = await createUser(ctx, {});
     const { token } = await login(ctx, u.email);
-    await ctx.prisma.user.update({ where: { id: u.id }, data: { status: "DISABLED" } });
+    await ctx.db.user.update({ where: { id: u.id }, data: { status: "DISABLED" } });
     expect((await ctx.http().get("/api/v1/auth/me").set(bearer(token))).status).toBe(401);
   });
 
@@ -193,7 +193,7 @@ describe("session revocation", () => {
     const a = await createUser(ctx, {});
     const b = await createUser(ctx, {});
     await login(ctx, b.email);
-    const bSession = await ctx.prisma.session.findFirstOrThrow({ where: { userId: b.id } });
+    const bSession = await ctx.db.session.findFirstOrThrow({ where: { userId: b.id } });
     const { token } = await login(ctx, a.email);
     expect((await ctx.http().delete(`/api/v1/auth/sessions/${bSession.id}`).set(bearer(token))).status).toBe(404);
   });
@@ -237,7 +237,7 @@ describe("MFA (TOTP)", () => {
     expect(base32Decode(secret).length).toBe(20);
 
     // the secret is stored encrypted, never in the clear
-    const stored = await ctx.prisma.user.findUniqueOrThrow({ where: { id: u.id } });
+    const stored = await ctx.db.user.findFirstOrThrow({ where: { id: u.id } });
     expect(stored.mfaSecretEnc).toMatch(/^v1\./);
     expect(stored.mfaSecretEnc).not.toContain(secret);
 

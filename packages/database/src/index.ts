@@ -1,16 +1,6 @@
-import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "./generated/client/client";
-
-export * from "./generated/client/client";
-export * from "./bootstrap";
-
-export interface CreatePrismaClientOptions {
-  connectionString: string;
-  log?: ("query" | "info" | "warn" | "error")[];
-}
-
-/** Builds a Prisma client on the node-postgres driver adapter (Prisma 7 requires an adapter). */
-export function createPrismaClient(options: CreatePrismaClientOptions): PrismaClient {
-  const adapter = new PrismaPg({ connectionString: options.connectionString });
-  return new PrismaClient({ adapter, log: options.log });
-}
+export { Database, type DatabaseOptions } from "./database";
+export { Repo, RecordNotFoundError, attach, contains, type OrderBy, type Tx } from "./repo";
+export { ensureSystemRoles } from "./bootstrap";
+export { uuidv7 } from "./uuid";
+export * from "./types";
+export { USER_STATUS, CLIENT_TYPE, SCOPE_TYPE, LOGIN_FAILURE, EMPLOYEE_STATUS, EMPLOYMENT_TYPE, GENDER, MARITAL_STATUS, CENTRE_TYPE } from "./schemas";

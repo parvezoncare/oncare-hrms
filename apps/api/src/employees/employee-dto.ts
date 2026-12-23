@@ -126,10 +126,3 @@ export function toEmploymentDto(e: EmploymentRow) {
       : null,
   };
 }
-
-export const employmentInclude = {
-  centre: { select: { id: true, name: true, code: true } },
-  department: { select: { id: true, name: true, code: true } },
-  designation: { select: { id: true, name: true, code: true } },
-  reportingManager: { select: { id: true, employeeCode: true, firstName: true, lastName: true } },
-} as const;

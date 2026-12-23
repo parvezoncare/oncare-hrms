@@ -8,13 +8,13 @@ Legend: **Tested** = automated tests pass. **Built, untested** = code exists, no
 |---|---|
 | `pnpm turbo run build typecheck test` | 20/20 tasks pass |
 | Shared packages (Vitest) | business-rules 19, validation 44, api-client 9 |
-| API unit + integration (Jest, real Postgres `peopleos_test`) | 194 tests, 12 suites pass |
+| API unit + integration (Jest, real MongoDB `peopleos_test`) | 190 tests, 12 suites pass |
 | Browser E2E (Playwright, real API + web + test DB) | 33 tests pass |
 
 ## Done and tested
 
 **Foundation**
-- Monorepo (pnpm + Turborepo), Docker dev Postgres (5433) and Redis (6380), own containers separate from other projects.
+- Monorepo (pnpm + Turborepo), Docker dev MongoDB replica set (27018) and Redis (6380), own containers separate from other projects.
 - Design system: Oncare purple and white theme, Lexend font, official Oncare logo, white sidebar with purple active state, command palette (Ctrl+K), breadcrumbs, skeletons, empty states, toasts, confirm dialogs, data tables, mobile drawer, keyboard skip link.
 
 **Access and security**

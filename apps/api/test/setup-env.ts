@@ -4,14 +4,14 @@ import { config } from "dotenv";
 
 config({ path: path.resolve(__dirname, "../../../.env"), quiet: true });
 
-if (!process.env.TEST_DATABASE_URL) {
-  throw new Error("TEST_DATABASE_URL is not set. Copy .env.example to .env and start the dev infrastructure.");
+if (!process.env.TEST_MONGODB_URI) {
+  throw new Error("TEST_MONGODB_URI is not set. Copy .env.example to .env and start the dev infrastructure.");
 }
-if (!/peopleos_test/.test(process.env.TEST_DATABASE_URL)) {
-  throw new Error("Refusing to run tests: TEST_DATABASE_URL must point at the peopleos_test database.");
+if (!/peopleos_test/.test(process.env.TEST_MONGODB_URI)) {
+  throw new Error("Refusing to run tests: TEST_MONGODB_URI must point at the peopleos_test database.");
 }
 process.env.NODE_ENV = "test";
-process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+process.env.MONGODB_URI = process.env.TEST_MONGODB_URI;
 process.env.RATE_LIMIT_PER_MINUTE = "100000";
 process.env.LOGIN_RATE_LIMIT_PER_MINUTE = "100000";
 process.env.LOG_LEVEL = "silent";

@@ -1,4 +1,4 @@
-import { CentreType, ClientType, EmployeeStatus, EmploymentType, LoginFailureReason, ScopeType, UserStatus } from "@peopleos/database";
+import { CENTRE_TYPE, CLIENT_TYPE as DB_CLIENT_TYPE, EMPLOYEE_STATUS, EMPLOYMENT_TYPE as DB_EMPLOYMENT_TYPE, LOGIN_FAILURE, SCOPE_TYPE, USER_STATUS as DB_USER_STATUS } from "@peopleos/database";
 import {
   CENTRE_TYPES,
   CLIENT_TYPES,  EMPLOYEE_STATUSES,
@@ -16,17 +16,16 @@ import { validateGrantShape as validationShape } from "@peopleos/validation";
 
 /** Guards against the shared enum lists and the database enums drifting apart. */
 describe("shared types match the database schema", () => {
-  const sorted = (o: object) => Object.keys(o).sort();
   it.each([
-    ["UserStatus", UserStatus, USER_STATUSES],
-    ["EmployeeStatus", EmployeeStatus, EMPLOYEE_STATUSES],
-    ["EmploymentType", EmploymentType, EMPLOYMENT_TYPES],
-    ["ClientType", ClientType, CLIENT_TYPES],
-    ["CentreType", CentreType, CENTRE_TYPES],
-    ["ScopeType", ScopeType, SCOPE_TYPES],
-    ["LoginFailureReason", LoginFailureReason, LOGIN_FAILURE_REASONS],
-  ])("%s", (_name, prismaEnum, shared) => {
-    expect(sorted(prismaEnum)).toEqual([...shared].sort());
+    ["UserStatus", DB_USER_STATUS, USER_STATUSES],
+    ["EmployeeStatus", EMPLOYEE_STATUS, EMPLOYEE_STATUSES],
+    ["EmploymentType", DB_EMPLOYMENT_TYPE, EMPLOYMENT_TYPES],
+    ["ClientType", DB_CLIENT_TYPE, CLIENT_TYPES],
+    ["CentreType", CENTRE_TYPE, CENTRE_TYPES],
+    ["ScopeType", SCOPE_TYPE, SCOPE_TYPES],
+    ["LoginFailureReason", LOGIN_FAILURE, LOGIN_FAILURE_REASONS],
+  ])("%s", (_name, dbEnum, shared) => {
+    expect([...dbEnum].sort()).toEqual([...shared].sort());
   });
 });
 

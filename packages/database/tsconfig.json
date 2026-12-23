@@ -1,5 +1,5 @@
 {
   "extends": "@peopleos/config/tsconfig.library.json",
   "compilerOptions": { "types": ["node"], "module": "ESNext", "moduleResolution": "Bundler" },
-  "include": ["src", "tsup.config.ts", "prisma.config.ts"]
+  "include": ["src", "tsup.config.ts"]
 }

@@ -24,9 +24,9 @@ beforeAll(async () => {
   s = await createStructure(ctx);
   admin = await loginAdmin(ctx);
   for (const [key, centre] of [["c1", s.c1], ["c2", s.c2]] as const) {
-    const d = await ctx.prisma.department.create({ data: { organizationId: ctx.orgId, centreId: centre.id, code: "NUR", name: `Nursing ${key}` } });
+    const d = await ctx.db.department.create({ data: { organizationId: ctx.orgId, centreId: centre.id, code: "NUR", name: `Nursing ${key}` } });
     dept[key] = d.id;
-    post[key] = (await ctx.prisma.designation.create({ data: { organizationId: ctx.orgId, departmentId: d.id, code: "SN", name: `Staff Nurse ${key}` } })).id;
+    post[key] = (await ctx.db.designation.create({ data: { organizationId: ctx.orgId, departmentId: d.id, centreId: centre.id, code: "SN", name: `Staff Nurse ${key}` } })).id;
   }
 });
 afterAll(async () => {
@@ -70,7 +70,7 @@ describe("creating employees", () => {
   });
 
   it("gives concurrent hires distinct, gap-free codes", async () => {
-    const before = await ctx.prisma.employee.count();
+    const before = await ctx.db.employee.count();
     const results = await Promise.all(Array.from({ length: 6 }, () => create(admin)));
     expect(results.every((r) => r.status === 201)).toBe(true);
     const codes = results.map((r) => r.body.employeeCode as string);
@@ -80,10 +80,10 @@ describe("creating employees", () => {
   });
 
   it("follows the organization's code settings", async () => {
-    await ctx.prisma.organization.update({ where: { id: ctx.orgId }, data: { employeeCodePrefix: "HO-", employeeCodePadding: 4 } });
+    await ctx.db.organization.update({ where: { id: ctx.orgId }, data: { employeeCodePrefix: "HO-", employeeCodePadding: 4 } });
     const r = await create(admin);
     expect(r.body.employeeCode).toMatch(/^HO-\d{4}$/);
-    await ctx.prisma.organization.update({ where: { id: ctx.orgId }, data: { employeeCodePrefix: "ONC-", employeeCodePadding: 3 } });
+    await ctx.db.organization.update({ where: { id: ctx.orgId }, data: { employeeCodePrefix: "ONC-", employeeCodePadding: 3 } });
   });
 
   it("rejects missing mandatory details, bad dates and under-age employees", async () => {
@@ -108,9 +108,9 @@ describe("creating employees", () => {
   });
 
   it("does not create a half-finished record when validation fails (no code is wasted)", async () => {
-    const before = await ctx.prisma.organization.findUniqueOrThrow({ where: { id: ctx.orgId } });
+    const before = await ctx.db.organization.findFirstOrThrow({ where: { id: ctx.orgId } });
     await create(admin, { departmentId: dept.c2 });
-    const after = await ctx.prisma.organization.findUniqueOrThrow({ where: { id: ctx.orgId } });
+    const after = await ctx.db.organization.findFirstOrThrow({ where: { id: ctx.orgId } });
     expect(after.employeeCodeNext).toBe(before.employeeCodeNext);
   });
 
@@ -124,7 +124,7 @@ describe("creating employees", () => {
   it("records the hire in the audit log without identity numbers", async () => {
     const r = await create(admin, { pan: "PQRST6789K", aadhaar: aadhaar2, workEmail: "audit1@oncare.test" });
     expect(r.status).toBe(201);
-    const log = await ctx.prisma.auditLog.findFirstOrThrow({ where: { action: "employee.create", entityId: r.body.id } });
+    const log = await ctx.db.auditLog.findFirstOrThrow({ where: { action: "employee.create", entityId: r.body.id } });
     const dump = JSON.stringify(log.changes);
     expect(dump).not.toContain("PQRST6789K");
     expect(dump).not.toContain(aadhaar2);
@@ -141,7 +141,7 @@ describe("identity and bank details", () => {
   });
 
   it("encrypts them at rest and keeps only the last four characters in the clear", async () => {
-    const row = await ctx.prisma.employee.findUniqueOrThrow({ where: { id } });
+    const row = await ctx.db.employee.findFirstOrThrow({ where: { id } });
     expect(row.panEnc).toMatch(/^v1\./);
     expect(row.aadhaarEnc).toMatch(/^v1\./);
     expect(row.bankAccountEnc).toMatch(/^v1\./);
@@ -215,7 +215,7 @@ describe("updating", () => {
 
     const changed = await ctx.http().put(api(`/employees/${id}`)).set(bearer(admin)).send({ ...payload, pan: "ZYXWV9876V" });
     expect(changed.body.sensitive.pan).toBe("ZYXWV9876V");
-    const log = await ctx.prisma.auditLog.findFirstOrThrow({ where: { action: "employee.update", entityId: id }, orderBy: { createdAt: "desc" } });
+    const log = await ctx.db.auditLog.findFirstOrThrow({ where: { action: "employee.update", entityId: id }, orderBy: { createdAt: "desc" } });
     expect(JSON.stringify(log.changes)).not.toContain("ZYXWV9876");
     expect(log.changes).toMatchObject({ sensitiveFieldsChanged: ["pan"] });
   });
@@ -257,7 +257,7 @@ describe("centre scope", () => {
       employmentType: "FULL_TIME",
     });
     expect(res.status).toBe(403);
-    expect((await ctx.prisma.employment.count({ where: { employeeId: e.body.id } }))).toBe(1);
+    expect((await ctx.db.employment.count({ where: { employeeId: e.body.id } }))).toBe(1);
   });
 
   it("employees without any employee-read permission get nothing", async () => {
@@ -323,7 +323,7 @@ describe("transfers and history", () => {
       ["C2", "2026-02-01", null],
       ["C1", "2025-06-01", "2026-01-31"],
     ]);
-    expect(await ctx.prisma.auditLog.count({ where: { action: "employee.transfer", entityId: e.id } })).toBe(1);
+    expect(await ctx.db.auditLog.count({ where: { action: "employee.transfer", entityId: e.id } })).toBe(1);
   });
 
   it("rejects dates that do not move forward, and inconsistent terms", async () => {
@@ -333,7 +333,7 @@ describe("transfers and history", () => {
     expect(same.body.error.code).toBe("TRANSFER_DATE_INVALID");
     const bad = await ctx.http().post(api(`/employees/${e.id}/transfer`)).set(bearer(admin)).send({ effectiveFrom: "2026-03-01", ...terms, departmentId: dept.c2 });
     expect(bad.body.error.code).toBe("DEPARTMENT_NOT_IN_CENTRE");
-    expect(await ctx.prisma.employment.count({ where: { employeeId: e.id } })).toBe(1);
+    expect(await ctx.db.employment.count({ where: { employeeId: e.id } })).toBe(1);
   });
 
   it("prevents reporting loops and self-reporting", async () => {
@@ -384,10 +384,10 @@ describe("archive and login", () => {
     const archived = await ctx.http().patch(api(`/employees/${e.id}/status`)).set(bearer(admin)).send({ status: "ARCHIVED" });
     expect(archived.body.status).toBe("ARCHIVED");
     expect((await ctx.http().get(api("/auth/me")).set(bearer(session.body.accessToken))).status).toBe(401);
-    expect((await ctx.prisma.user.findUniqueOrThrow({ where: { email: "leaver@oncare.test" } })).status).toBe("DISABLED");
+    expect((await ctx.db.user.findFirstOrThrow({ where: { email: "leaver@oncare.test" } })).status).toBe("DISABLED");
     const restored = await ctx.http().patch(api(`/employees/${e.id}/status`)).set(bearer(admin)).send({ status: "ACTIVE" });
     expect(restored.body.status).toBe("ACTIVE");
-    expect((await ctx.prisma.user.findUniqueOrThrow({ where: { email: "leaver@oncare.test" } })).status).toBe("DISABLED");
+    expect((await ctx.db.user.findFirstOrThrow({ where: { email: "leaver@oncare.test" } })).status).toBe("DISABLED");
     // archived employees cannot be transferred
     await ctx.http().patch(api(`/employees/${e.id}/status`)).set(bearer(admin)).send({ status: "ARCHIVED" });
     const t = await ctx.http().post(api(`/employees/${e.id}/transfer`)).set(bearer(admin)).send({ effectiveFrom: "2027-01-01", centreId: s.c1.id, departmentId: dept.c1, designationId: post.c1, employmentType: "FULL_TIME" });

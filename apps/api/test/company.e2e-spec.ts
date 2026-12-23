@@ -14,7 +14,7 @@ afterAll(async () => {
 
 describe("single company", () => {
   it("bootstrap creates exactly one company entity, so nobody has to set one up", async () => {
-    const entities = await ctx.prisma.legalEntity.findMany();
+    const entities = await ctx.db.legalEntity.findMany();
     expect(entities).toHaveLength(1);
     expect(entities[0]!.name).toBe("Test Org");
   });
@@ -40,19 +40,19 @@ describe("single company", () => {
     expect(profile.body).toMatchObject({ name: "Oncare", legalName: "Oncare Cancer Care Private Limited", pan: "ABCDE1234F", postalCode: "110001" });
 
     // Still one entity, kept in step with the company name.
-    const entities = await ctx.prisma.legalEntity.findMany();
+    const entities = await ctx.db.legalEntity.findMany();
     expect(entities).toHaveLength(1);
     expect(entities[0]).toMatchObject({ name: "Oncare", legalName: "Oncare Cancer Care Private Limited", pan: "ABCDE1234F" });
   });
 
   it("creates centres without choosing a legal entity", async () => {
-    const entity = await ctx.prisma.legalEntity.findFirstOrThrow();
+    const entity = await ctx.db.legalEntity.findFirstOrThrow();
     const ho = await ctx.http().post(api("/centres")).set(bearer(admin)).send({ code: "ho", name: "Oncare Head Office", type: "HEAD_OFFICE" });
     expect(ho.status).toBe(201);
     expect(ho.body).toMatchObject({ code: "HO", type: "HEAD_OFFICE", legalEntityId: entity.id });
     const h1 = await ctx.http().post(api("/centres")).set(bearer(admin)).send({ code: "BLR", name: "Bengaluru" });
     expect(h1.body).toMatchObject({ type: "HOSPITAL", legalEntityId: entity.id });
-    expect(await ctx.prisma.legalEntity.count()).toBe(1);
+    expect(await ctx.db.legalEntity.count()).toBe(1);
   });
 
   it("records company changes in the audit log without losing detail", async () => {

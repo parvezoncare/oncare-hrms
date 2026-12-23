@@ -22,11 +22,7 @@ const post = (token: string, departmentId: string, code: string, name = code, le
 /** Manager who may manage departments and posts, but only inside one centre. */
 let seq = 0;
 async function centreHr(centreId: string) {
-  const role = await ctx.prisma.role.create({ data: { organizationId: ctx.orgId, key: `CENTRE_HR_${++seq}`, name: "Centre HR" } });
-  const perms = await ctx.prisma.permission.findMany({
-    where: { code: { in: ["centre:read", "department:read", "department:manage", "designation:read", "designation:manage"] } },
-  });
-  await ctx.prisma.rolePermission.createMany({ data: perms.map((p) => ({ roleId: role.id, permissionId: p.id })) });
+  const role = await ctx.db.role.create({ data: { organizationId: ctx.orgId, key: `CENTRE_HR_${++seq}`, name: "Centre HR", permissions: ["centre:read", "department:read", "department:manage", "designation:read", "designation:manage"] } });
   const u = await createUser(ctx, { grants: [{ roleKey: role.key, scopeType: "CENTRE", centreId }] });
   return (await login(ctx, u.email)).token;
 }
@@ -43,10 +39,10 @@ describe("departments belong to a centre", () => {
     const missing = await dept(admin, "0190a5d2-7b1c-7cc0-8f4e-3b2f5a1d9e10", "XX");
     expect(missing.status).toBe(400);
     expect(missing.body.error.code).toBe("CENTRE_NOT_FOUND");
-    await ctx.prisma.centre.update({ where: { id: s.c3.id }, data: { isActive: false } });
+    await ctx.db.centre.update({ where: { id: s.c3.id }, data: { isActive: false } });
     const inactive = await dept(admin, s.c3.id, "XX");
     expect(inactive.body.error.code).toBe("CENTRE_INACTIVE");
-    await ctx.prisma.centre.update({ where: { id: s.c3.id }, data: { isActive: true } });
+    await ctx.db.centre.update({ where: { id: s.c3.id }, data: { isActive: true } });
   });
 
   it("filters the list by centre and includes the centre in each row", async () => {
@@ -90,7 +86,7 @@ describe("posts belong to a department", () => {
     const res = await ctx.http().get(api(`/designations?centreId=${s.c1.id}`)).set(bearer(admin));
     expect(res.body.items.length).toBeGreaterThanOrEqual(2);
     expect(res.body.items[0].department.centre.code).toBe("C1");
-    const nur = (await ctx.prisma.department.findFirstOrThrow({ where: { code: "NUR", centreId: s.c1.id } })).id;
+    const nur = (await ctx.db.department.findFirstOrThrow({ where: { code: "NUR", centreId: s.c1.id } })).id;
     const only = await ctx.http().get(api(`/designations?departmentId=${nur}`)).set(bearer(admin));
     expect(only.body.items.map((d: { name: string }) => d.name)).toEqual(["Nursing Manager"]);
   });
@@ -118,7 +114,7 @@ describe("centre-scoped administration of departments and posts", () => {
     expect((await ctx.http().get(api(`/departments/${theirs.id}`)).set(bearer(token))).status).toBe(404);
     expect((await ctx.http().put(api(`/departments/${theirs.id}`)).set(bearer(token)).send({ name: "Hacked" })).status).toBe(404);
     expect((await ctx.http().patch(api(`/departments/${theirs.id}/active`)).set(bearer(token)).send({ isActive: false })).status).toBe(404);
-    expect((await ctx.prisma.department.findUniqueOrThrow({ where: { id: theirs.id } })).name).toBe("Theirs");
+    expect((await ctx.db.department.findFirstOrThrow({ where: { id: theirs.id } })).name).toBe("Theirs");
 
     // create inside own centre works, in another centre is forbidden
     expect((await dept(token, s.c1.id, "OWN", "Own")).status).toBe(201);
@@ -129,7 +125,7 @@ describe("centre-scoped administration of departments and posts", () => {
     const theirs = (await dept(admin, s.c2.id, "PX", "Px")).body;
     const theirPost = (await post(admin, theirs.id, "P1", "Their post")).body;
     const token = await centreHr(s.c1.id);
-    const mine = (await ctx.prisma.department.findFirstOrThrow({ where: { code: "OWN", centreId: s.c1.id } })).id;
+    const mine = (await ctx.db.department.findFirstOrThrow({ where: { code: "OWN", centreId: s.c1.id } })).id;
 
     expect((await post(token, mine, "MYPOST", "My post")).status).toBe(201);
     expect((await post(token, theirs.id, "BAD", "Bad")).status).toBe(403);
@@ -140,7 +136,7 @@ describe("centre-scoped administration of departments and posts", () => {
   });
 
   it("a legal-entity scoped user covers all of that entity's centres and none of another", async () => {
-    const role = await ctx.prisma.role.findUniqueOrThrow({ where: { organizationId_key: { organizationId: ctx.orgId, key: "HR_ADMIN" } } });
+    const role = await ctx.db.role.findFirstOrThrow({ where: { organizationId: ctx.orgId, key: "HR_ADMIN" } });
     const u = await createUser(ctx, { grants: [{ roleKey: role.key, scopeType: "LEGAL_ENTITY", legalEntityId: s.le.id }] });
     const { token } = await login(ctx, u.email);
     expect((await dept(token, s.c2.id, "LEOK", "Ok")).status).toBe(201);
@@ -152,8 +148,8 @@ describe("deactivation rules", () => {
   it("a department cannot be deactivated while employees are in it, and a centre keeps its departments' history", async () => {
     const d = (await dept(admin, s.c1.id, "BUSY", "Busy")).body;
     const p = (await post(admin, d.id, "WRK", "Worker")).body;
-    const emp = await ctx.prisma.employee.create({ data: employeeFixture(ctx.orgId, "E900", { workEmail: "e900@test.local" }) });
-    await ctx.prisma.employment.create({
+    const emp = await ctx.db.employee.create({ data: employeeFixture(ctx.orgId, "E900", { workEmail: "e900@test.local" }) });
+    await ctx.db.employment.create({
       data: { employeeId: emp.id, legalEntityId: s.le.id, centreId: s.c1.id, departmentId: d.id, designationId: p.id, effectiveFrom: new Date("2025-01-01") },
     });
     expect((await ctx.http().patch(api(`/departments/${d.id}/active`)).set(bearer(admin)).send({ isActive: false })).body.error.code).toBe("DEPARTMENT_IN_USE");
@@ -173,7 +169,7 @@ describe("deactivation rules", () => {
 describe("copy departments between centres", () => {
   let source: string;
   beforeAll(async () => {
-    const src = await ctx.prisma.centre.create({ data: { organizationId: ctx.orgId, legalEntityId: s.le.id, code: "SRC", name: "Source hospital" } });
+    const src = await ctx.db.centre.create({ data: { organizationId: ctx.orgId, legalEntityId: s.le.id, code: "SRC", name: "Source hospital" } });
     source = src.id;
     const onc = (await dept(admin, source, "ONC", "Oncology")).body;
     const chemo = (await dept(admin, source, "CHEMO", "Chemotherapy", { parentId: onc.id })).body;
@@ -183,33 +179,33 @@ describe("copy departments between centres", () => {
   });
 
   it("copies departments, hierarchy and posts, and is safe to repeat", async () => {
-    const target = await ctx.prisma.centre.create({ data: { organizationId: ctx.orgId, legalEntityId: s.le.id, code: "TGT", name: "Target hospital" } });
+    const target = await ctx.db.centre.create({ data: { organizationId: ctx.orgId, legalEntityId: s.le.id, code: "TGT", name: "Target hospital" } });
     const first = await ctx.http().post(api(`/centres/${target.id}/copy-departments`)).set(bearer(admin)).send({ sourceCentreId: source });
     expect(first.status).toBe(200);
     expect(first.body).toEqual({ departmentsCreated: 3, designationsCreated: 2, skipped: 0 });
 
-    const copied = await ctx.prisma.department.findMany({ where: { centreId: target.id }, include: { parent: true, designations: true } });
+    const copied = await ctx.db.department.findMany({ where: { centreId: target.id } });
     const chemo = copied.find((d) => d.code === "CHEMO")!;
-    expect(chemo.parent?.code).toBe("ONC");
-    expect(chemo.parent?.centreId).toBe(target.id);
-    expect(chemo.designations.map((d) => d.name)).toEqual(["Chemo Nurse"]);
+    const parent = copied.find((d) => d.id === chemo.parentId);
+    expect(parent?.centreId).toBe(target.id);
+    expect((await ctx.db.designation.findMany({ where: { departmentId: chemo.id } })).map((d) => d.name)).toEqual(["Chemo Nurse"]);
 
     const second = await ctx.http().post(api(`/centres/${target.id}/copy-departments`)).set(bearer(admin)).send({ sourceCentreId: source });
     expect(second.body).toEqual({ departmentsCreated: 0, designationsCreated: 0, skipped: 3 });
-    expect(await ctx.prisma.auditLog.count({ where: { action: "department.copy", entityId: target.id } })).toBe(2);
+    expect(await ctx.db.auditLog.count({ where: { action: "department.copy", entityId: target.id } })).toBe(2);
   });
 
   it("can copy departments only, without posts, and keeps existing departments untouched", async () => {
-    const target = await ctx.prisma.centre.create({ data: { organizationId: ctx.orgId, legalEntityId: s.le.id, code: "TG2", name: "Target two" } });
+    const target = await ctx.db.centre.create({ data: { organizationId: ctx.orgId, legalEntityId: s.le.id, code: "TG2", name: "Target two" } });
     await dept(admin, target.id, "PHARM", "Pharmacy (local name)");
     const res = await ctx.http().post(api(`/centres/${target.id}/copy-departments`)).set(bearer(admin)).send({ sourceCentreId: source, includeDesignations: false });
     expect(res.body).toEqual({ departmentsCreated: 2, designationsCreated: 0, skipped: 1 });
-    expect((await ctx.prisma.department.findFirstOrThrow({ where: { centreId: target.id, code: "PHARM" } })).name).toBe("Pharmacy (local name)");
-    expect(await ctx.prisma.designation.count({ where: { department: { centreId: target.id } } })).toBe(0);
+    expect((await ctx.db.department.findFirstOrThrow({ where: { centreId: target.id, code: "PHARM" } })).name).toBe("Pharmacy (local name)");
+    expect(await ctx.db.designation.count({ where: { centreId: target.id } })).toBe(0);
   });
 
   it("is limited by scope: needs manage rights on the target and read rights on the source", async () => {
-    const target = await ctx.prisma.centre.create({ data: { organizationId: ctx.orgId, legalEntityId: s.le.id, code: "TG3", name: "Target three" } });
+    const target = await ctx.db.centre.create({ data: { organizationId: ctx.orgId, legalEntityId: s.le.id, code: "TG3", name: "Target three" } });
     const token = await centreHr(target.id);
     // cannot read the source centre, so it is invisible
     const noRead = await ctx.http().post(api(`/centres/${target.id}/copy-departments`)).set(bearer(token)).send({ sourceCentreId: source });

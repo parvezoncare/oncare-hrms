@@ -3,7 +3,7 @@
  * Creates the permission catalog, the organization, built-in roles and the first Super Admin
  * from SEED_* environment variables. Safe to re-run. Contains no demo or fake business data.
  */
-import { createPrismaClient } from "@peopleos/database";
+import { Database } from "@peopleos/database";
 import { passwordSchema } from "@peopleos/validation";
 import { loadEnv } from "../src/config/env";
 import { bootstrapOrganization } from "../src/seed/bootstrap-org";
@@ -16,9 +16,9 @@ async function main() {
   const check = passwordSchema.safeParse(password);
   if (!check.success) throw new Error(`SEED_ADMIN_PASSWORD is too weak: ${check.error.issues.map((i) => i.message).join(", ")}`);
 
-  const prisma = createPrismaClient({ connectionString: env.DATABASE_URL });
+  const db = await new Database({ uri: env.MONGODB_URI }).connect();
   try {
-    const result = await bootstrapOrganization(prisma, {
+    const result = await bootstrapOrganization(db, {
       organizationName: process.env.SEED_ORG_NAME ?? "My Company",
       adminEmail: email,
       adminPassword: password,
@@ -29,7 +29,7 @@ async function main() {
         `Super Admin ${result.createdAdmin ? `created (${email}); change the password at first sign-in` : "already existed (password untouched)"}.`,
     );
   } finally {
-    await prisma.$disconnect();
+    await db.disconnect();
   }
 }
 

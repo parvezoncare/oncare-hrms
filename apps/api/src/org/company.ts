@@ -7,14 +7,16 @@ import type { Db, Tx } from "../infra/infra.module";
  * Users never see or choose a legal entity: this returns the company's one entity, creating it
  * on first use.
  */
-export async function ensureCompanyEntity(db: Db | Tx, organizationId: string) {
+export async function ensureCompanyEntity(db: Db, organizationId: string, tx?: Tx) {
   const existing = await db.legalEntity.findFirst({
     where: { organizationId, deletedAt: null, isActive: true },
     orderBy: { createdAt: "asc" },
+    tx,
   });
   if (existing) return existing;
-  const org = await db.organization.findUniqueOrThrow({ where: { id: organizationId } });
+  const org = await db.organization.findByIdOrThrow(organizationId, tx);
   return db.legalEntity.create({
     data: { organizationId, code: "MAIN", name: org.name, legalName: org.legalName ?? org.name },
+    tx,
   });
 }

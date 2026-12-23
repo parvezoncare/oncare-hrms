@@ -1,28 +1,27 @@
-# PeopleOS local development infrastructure.
-# Host ports are deliberately non-default (5433 / 6380) so this stack never collides
-# with other projects' Postgres/Redis containers running on the same machine.
+# Oncare HRMS local development infrastructure.
+# Host ports are deliberately non-default (27018 / 6380) so this stack never collides with
+# other projects' MongoDB/Redis running on the same machine (for example a local mongod on 27017).
 name: peopleos-dev
-
 services:
-  postgres:
-    image: postgres:17-alpine
-    container_name: peopleos-postgres
+  mongo:
+    image: mongo:7
+    container_name: peopleos-mongo
     restart: unless-stopped
-    environment:
-      POSTGRES_USER: peopleos
-      POSTGRES_PASSWORD: peopleos_dev_only
-      POSTGRES_DB: peopleos
+    # A single-node replica set: MongoDB transactions (used for every multi-document write) need one.
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--port", "27017"]
     ports:
-      - "127.0.0.1:5433:5432"
+      - "127.0.0.1:27018:27017"
     volumes:
-      - peopleos_pg_data:/var/lib/postgresql/data
-      - ./postgres-init.sql:/docker-entrypoint-initdb.d/10-init.sql:ro
+      - peopleos_mongo_data:/data/db
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U peopleos -d peopleos"]
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh --quiet --eval "try { rs.status().ok } catch (e) { rs.initiate({_id: 'rs0', members: [{_id: 0, host: 'localhost:27017'}]}).ok }"
       interval: 5s
-      timeout: 3s
-      retries: 10
-
+      timeout: 10s
+      retries: 20
+      start_period: 5s
   redis:
     image: redis:7-alpine
     container_name: peopleos-redis
@@ -36,7 +35,6 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
-
 volumes:
-  peopleos_pg_data:
+  peopleos_mongo_data:
   peopleos_redis_data:

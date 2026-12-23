@@ -5,7 +5,8 @@ import { AccessService } from "../access/access.service";
 import type { AuthContext } from "../common/auth-context";
 import { CurrentAuth, RequirePermission } from "../common/decorators";
 import { parse } from "../common/zod";
-import { PRISMA, type Db } from "../infra/infra.module";
+import { contains } from "@peopleos/database";
+import { DB, type Db } from "../infra/infra.module";
 
 const auditQuery = paginationSchema.extend({
   action: z.string().trim().max(100).optional(),
@@ -19,7 +20,7 @@ const auditQuery = paginationSchema.extend({
 @Controller({ path: "audit-logs", version: "1" })
 export class AuditController {
   constructor(
-    @Inject(PRISMA) private readonly prisma: Db,
+    @Inject(DB) private readonly db: Db,
     private readonly access: AccessService,
   ) {}
 
@@ -35,14 +36,12 @@ export class AuditController {
       ...(q.entityType ? { entityType: q.entityType } : {}),
       ...(q.entityId ? { entityId: q.entityId } : {}),
       ...(q.actorUserId ? { actorUserId: q.actorUserId } : {}),
-      ...(q.from || q.to ? { createdAt: { ...(q.from ? { gte: q.from } : {}), ...(q.to ? { lte: q.to } : {}) } } : {}),
-      ...(q.search
-        ? { OR: [{ actorEmail: { contains: q.search, mode: "insensitive" as const } }, { action: { contains: q.search, mode: "insensitive" as const } }] }
-        : {}),
+      ...(q.from || q.to ? { createdAt: { ...(q.from ? { $gte: q.from } : {}), ...(q.to ? { $lte: q.to } : {}) } } : {}),
+      ...(q.search ? { $or: [{ actorEmail: contains(q.search) }, { action: contains(q.search) }] } : {}),
     };
     const [total, items] = await Promise.all([
-      this.prisma.auditLog.count({ where }),
-      this.prisma.auditLog.findMany({
+      this.db.auditLog.count({ where }),
+      this.db.auditLog.findMany({
         where,
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         skip: (q.page - 1) * q.pageSize,

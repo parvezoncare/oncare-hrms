@@ -28,7 +28,7 @@ describe("email settings", () => {
     expect(res.body).toMatchObject({ to: "root@test.local", delivered: false, reason: "SMTP_NOT_CONFIGURED" });
     expect(ctx.outbox).toHaveLength(1);
     expect(ctx.outbox[0]).toMatchObject({ to: "root@test.local", subject: "Oncare HRMS email test" });
-    expect(await ctx.prisma.auditLog.count({ where: { action: "system.email_test" } })).toBe(1);
+    expect(await ctx.db.auditLog.count({ where: { action: "system.email_test" } })).toBe(1);
   });
 
   it("can send the test to another address and rejects invalid ones", async () => {
@@ -38,7 +38,7 @@ describe("email settings", () => {
   });
 
   it("is limited to administrators with organization-wide access", async () => {
-    const hr = await createUser(ctx, { grants: [{ roleKey: "HR_EXECUTIVE", scopeType: "CENTRE", centreId: (await ctx.prisma.centre.create({ data: { organizationId: ctx.orgId, legalEntityId: (await ctx.prisma.legalEntity.findFirstOrThrow()).id, code: "X1", name: "X" } })).id }] });
+    const hr = await createUser(ctx, { grants: [{ roleKey: "HR_EXECUTIVE", scopeType: "CENTRE", centreId: (await ctx.db.centre.create({ data: { organizationId: ctx.orgId, legalEntityId: (await ctx.db.legalEntity.findFirstOrThrow()).id, code: "X1", name: "X" } })).id }] });
     const { token } = await login(ctx, hr.email);
     expect((await ctx.http().get(api("/system/email")).set(bearer(token))).status).toBe(403);
     expect((await ctx.http().post(api("/system/email/test")).set(bearer(token)).send({})).status).toBe(403);

@@ -1,12 +1,12 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { can, hasPermission, type ResourceContext } from "@peopleos/business-rules";
-import { PERMISSIONS, type PermissionCode } from "@peopleos/shared-types";
+import { PERMISSIONS, isPermissionCode, type PermissionCode } from "@peopleos/shared-types";
 import type { CreateRoleInput } from "@peopleos/validation";
 import { AccessService } from "../access/access.service";
 import { AuditService } from "../audit/audit.service";
 import { AppError } from "../common/app-error";
 import { toActor, type AuthContext, type RequestMeta } from "../common/auth-context";
-import { PRISMA, type Db } from "../infra/infra.module";
+import { DB, type Db } from "../infra/infra.module";
 
 export interface GrantTarget {
   scopeType: "ORGANIZATION" | "LEGAL_ENTITY" | "CENTRE" | "TEAM" | "SELF";
@@ -17,7 +17,7 @@ export interface GrantTarget {
 @Injectable()
 export class RolesService {
   constructor(
-    @Inject(PRISMA) private readonly prisma: Db,
+    @Inject(DB) private readonly db: Db,
     private readonly access: AccessService,
     private readonly audit: AuditService,
   ) {}
@@ -29,22 +29,20 @@ export class RolesService {
 
   async list(auth: AuthContext) {
     this.access.assertOrganizationWide(auth, "role:read");
-    const roles = await this.prisma.role.findMany({
-      where: { organizationId: auth.organizationId },
-      orderBy: [{ isSystem: "desc" }, { name: "asc" }],
-      include: { permissions: { include: { permission: { select: { code: true } } } }, _count: { select: { assignments: true } } },
-    });
-    return {
-      items: roles.map((r) => ({
+    const roles = await this.db.role.findMany({ where: { organizationId: auth.organizationId }, orderBy: [{ isSystem: "desc" }, { name: "asc" }] });
+    const items = [];
+    for (const r of roles) {
+      items.push({
         id: r.id,
         key: r.key,
         name: r.name,
         description: r.description,
         isSystem: r.isSystem,
-        assignmentCount: r._count.assignments,
-        permissions: r.permissions.map((p) => p.permission.code).sort(),
-      })),
-    };
+        assignmentCount: await this.db.userRoleAssignment.count({ where: { roleId: r.id } }),
+        permissions: [...r.permissions].sort(),
+      });
+    }
+    return { items };
   }
 
   /**
@@ -53,30 +51,24 @@ export class RolesService {
    * `role:manage` could mint themselves (or an accomplice) a stronger role.
    */
   async assertCanGrant(auth: AuthContext, roleId: string, target: GrantTarget): Promise<void> {
-    const role = await this.prisma.role.findFirst({
-      where: { id: roleId, organizationId: auth.organizationId },
-      include: { permissions: { include: { permission: { select: { code: true } } } } },
-    });
+    const role = await this.db.role.findFirst({ where: { id: roleId, organizationId: auth.organizationId } });
     if (!role) throw AppError.badRequest("ROLE_NOT_FOUND", "Role does not exist");
 
     let resource: ResourceContext | null = null;
     if (target.scopeType === "ORGANIZATION") resource = {};
     else if (target.scopeType === "LEGAL_ENTITY") resource = { legalEntityId: target.legalEntityId };
     else if (target.scopeType === "CENTRE") {
-      const centre = await this.prisma.centre.findFirst({
-        where: { id: target.centreId!, organizationId: auth.organizationId, deletedAt: null },
-        select: { id: true, legalEntityId: true },
-      });
+      const centre = await this.db.centre.findFirst({ where: { id: target.centreId!, organizationId: auth.organizationId, deletedAt: null } });
       if (!centre) throw AppError.badRequest("CENTRE_NOT_FOUND", "Centre does not exist");
       resource = { centreId: centre.id, legalEntityId: centre.legalEntityId };
     }
     if (target.scopeType === "LEGAL_ENTITY") {
-      const le = await this.prisma.legalEntity.findFirst({ where: { id: target.legalEntityId!, organizationId: auth.organizationId, deletedAt: null } });
+      const le = await this.db.legalEntity.findFirst({ where: { id: target.legalEntityId!, organizationId: auth.organizationId, deletedAt: null } });
       if (!le) throw AppError.badRequest("LEGAL_ENTITY_NOT_FOUND", "Legal entity does not exist");
     }
 
-    for (const { permission } of role.permissions) {
-      const code = permission.code as PermissionCode;
+    for (const permission of role.permissions) {
+      const code = permission as PermissionCode;
       const ok = resource ? can(toActor(auth), auth.grants, code, resource) : hasPermission(auth.grants, code);
       if (!ok) throw AppError.forbidden("PRIVILEGE_ESCALATION", `You cannot grant "${role.name}" because it includes ${code}, which you do not hold in that scope`);
     }
@@ -90,50 +82,41 @@ export class RolesService {
     }
   }
 
-  private async idsFor(codes: readonly string[]) {
-    const perms = await this.prisma.permission.findMany({ where: { code: { in: [...codes] } }, select: { id: true, code: true } });
-    if (perms.length !== new Set(codes).size) throw AppError.badRequest("UNKNOWN_PERMISSION", "One or more permission codes do not exist");
-    return perms;
+  private assertKnown(codes: readonly string[]) {
+    if (!codes.every((c) => isPermissionCode(c))) throw AppError.badRequest("UNKNOWN_PERMISSION", "One or more permission codes do not exist");
   }
 
   async create(auth: AuthContext, input: CreateRoleInput, meta: RequestMeta) {
     this.access.assertOrganizationWide(auth, "role:manage");
     this.assertOrgWideHolds(auth, input.permissions);
-    const perms = await this.idsFor(input.permissions);
-    return this.prisma.$transaction(async (tx) => {
-      const role = await tx.role.create({
-        data: { organizationId: auth.organizationId, key: input.key, name: input.name, description: input.description, isSystem: false },
+    this.assertKnown(input.permissions);
+    const permissions = [...new Set(input.permissions)].sort();
+    return this.db.transaction(async (tx) => {
+      const role = await this.db.role.create({
+        data: { organizationId: auth.organizationId, key: input.key, name: input.name, description: input.description, isSystem: false, permissions },
+        tx,
       });
-      await tx.rolePermission.createMany({ data: perms.map((p) => ({ roleId: role.id, permissionId: p.id })) });
       await this.audit.record({ action: "role.create", entityType: "Role", entityId: role.id, actor: auth, changes: { key: role.key, permissions: input.permissions }, meta }, tx);
-      return { id: role.id, key: role.key, name: role.name, description: role.description, isSystem: false, permissions: [...input.permissions].sort() };
+      return { id: role.id, key: role.key, name: role.name, description: role.description, isSystem: false, permissions };
     });
   }
 
   async setPermissions(auth: AuthContext, roleId: string, codes: string[], meta: RequestMeta) {
     this.access.assertOrganizationWide(auth, "role:manage");
-    const role = await this.prisma.role.findFirst({
-      where: { id: roleId, organizationId: auth.organizationId },
-      include: { permissions: { include: { permission: { select: { id: true, code: true } } } } },
-    });
+    const role = await this.db.role.findFirst({ where: { id: roleId, organizationId: auth.organizationId } });
     if (!role) throw AppError.notFound("Role");
     if (role.key === "SUPER_ADMIN") throw AppError.conflict("ROLE_PROTECTED", "The Super Admin role always has every permission and cannot be edited");
 
-    const current = new Set(role.permissions.map((p) => p.permission.code));
+    const current = new Set(role.permissions);
     const next = new Set(codes);
     const added = [...next].filter((c) => !current.has(c));
     const removed = [...current].filter((c) => !next.has(c));
     // Only newly added permissions are an escalation concern; removing is always allowed.
     this.assertOrgWideHolds(auth, added);
-    const addedPerms = await this.idsFor(added);
+    this.assertKnown(added);
 
-    await this.prisma.$transaction(async (tx) => {
-      if (removed.length) {
-        await tx.rolePermission.deleteMany({ where: { roleId, permission: { code: { in: removed } } } });
-      }
-      if (addedPerms.length) {
-        await tx.rolePermission.createMany({ data: addedPerms.map((p) => ({ roleId, permissionId: p.id })) });
-      }
+    await this.db.transaction(async (tx) => {
+      await this.db.role.update({ where: { id: roleId }, data: { permissions: [...next].sort() }, tx });
       await this.audit.record({ action: "role.permissions_changed", entityType: "Role", entityId: roleId, actor: auth, changes: { role: role.key, added, removed }, meta }, tx);
     });
     return { id: role.id, key: role.key, permissions: [...next].sort() };
@@ -141,12 +124,13 @@ export class RolesService {
 
   async remove(auth: AuthContext, roleId: string, meta: RequestMeta) {
     this.access.assertOrganizationWide(auth, "role:manage");
-    const role = await this.prisma.role.findFirst({ where: { id: roleId, organizationId: auth.organizationId }, include: { _count: { select: { assignments: true } } } });
+    const role = await this.db.role.findFirst({ where: { id: roleId, organizationId: auth.organizationId } });
     if (!role) throw AppError.notFound("Role");
     if (role.isSystem) throw AppError.conflict("ROLE_PROTECTED", "Built-in roles cannot be deleted");
-    if (role._count.assignments > 0) throw AppError.conflict("ROLE_IN_USE", `${role._count.assignments} user assignment(s) use this role`);
-    await this.prisma.$transaction(async (tx) => {
-      await tx.role.delete({ where: { id: roleId } });
+    const assignments = await this.db.userRoleAssignment.count({ where: { roleId } });
+    if (assignments > 0) throw AppError.conflict("ROLE_IN_USE", `${assignments} user assignment(s) use this role`);
+    await this.db.transaction(async (tx) => {
+      await this.db.role.delete({ where: { id: roleId }, tx });
       await this.audit.record({ action: "role.delete", entityType: "Role", entityId: roleId, actor: auth, changes: { key: role.key }, meta }, tx);
     });
   }

@@ -15,7 +15,7 @@
     },
     "test": {
       "dependsOn": ["^build"],
-      "env": ["DATABASE_URL", "TEST_DATABASE_URL"]
+      "env": ["MONGODB_URI", "TEST_MONGODB_URI"]
     },
     "dev": {
       "cache": false,

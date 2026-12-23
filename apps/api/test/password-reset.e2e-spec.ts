@@ -34,7 +34,7 @@ describe("forgot password", () => {
 
   it("does not mail disabled accounts", async () => {
     const u = await createUser(ctx, {});
-    await ctx.prisma.user.update({ where: { id: u.id }, data: { status: "DISABLED" } });
+    await ctx.db.user.update({ where: { id: u.id }, data: { status: "DISABLED" } });
     await forgot(u.email);
     expect(ctx.outbox).toHaveLength(0);
   });
@@ -43,11 +43,11 @@ describe("forgot password", () => {
     const u = await createUser(ctx, {});
     await forgot(u.email);
     const token = tokenFrom(ctx.outbox[0]!.text);
-    const rows = await ctx.prisma.passwordResetToken.findMany({ where: { userId: u.id } });
+    const rows = await ctx.db.passwordResetToken.findMany({ where: { userId: u.id } });
     expect(rows).toHaveLength(1);
     expect(rows[0]!.tokenHash).not.toContain(token);
     expect(rows[0]!.tokenHash).toMatch(/^[0-9a-f]{64}$/);
-    expect(await ctx.prisma.auditLog.count({ where: { action: "auth.password_reset_requested", entityId: u.id } })).toBe(1);
+    expect(await ctx.db.auditLog.count({ where: { action: "auth.password_reset_requested", entityId: u.id } })).toBe(1);
   });
 
   it("rejects malformed requests", async () => {
@@ -72,7 +72,7 @@ describe("reset password", () => {
     const again = await reset(token, "Another-Passw0rd!");
     expect(again.status).toBe(400);
     expect(again.body.error.code).toBe("INVALID_RESET_TOKEN");
-    expect(await ctx.prisma.auditLog.count({ where: { action: "auth.password_reset", entityId: u.id } })).toBe(1);
+    expect(await ctx.db.auditLog.count({ where: { action: "auth.password_reset", entityId: u.id } })).toBe(1);
   });
 
   it("enforces the password rules without consuming the link", async () => {
@@ -98,13 +98,13 @@ describe("reset password", () => {
     const second = tokenFrom(ctx.outbox[1]!.text);
     expect((await reset(first)).body.error.code).toBe("INVALID_RESET_TOKEN"); // replaced by the newer link
     expect((await reset("x".repeat(43))).body.error.code).toBe("INVALID_RESET_TOKEN");
-    await ctx.prisma.passwordResetToken.updateMany({ where: { userId: u.id, usedAt: null }, data: { expiresAt: new Date(Date.now() - 1000) } });
+    await ctx.db.passwordResetToken.updateMany({ where: { userId: u.id, usedAt: null }, data: { expiresAt: new Date(Date.now() - 1000) } });
     expect((await reset(second)).body.error.code).toBe("INVALID_RESET_TOKEN");
   });
 
   it("clears a lockout and does not work for disabled accounts", async () => {
     const locked = await createUser(ctx, {});
-    await ctx.prisma.user.update({ where: { id: locked.id }, data: { lockedUntil: new Date(Date.now() + 600_000), failedLoginCount: 4 } });
+    await ctx.db.user.update({ where: { id: locked.id }, data: { lockedUntil: new Date(Date.now() + 600_000), failedLoginCount: 4 } });
     await forgot(locked.email);
     await reset(tokenFrom(ctx.outbox[0]!.text));
     expect((await ctx.http().post(api("/auth/login")).send({ email: locked.email, password: NEW_PASSWORD, clientType: "MOBILE" })).status).toBe(200);
@@ -113,7 +113,7 @@ describe("reset password", () => {
     const gone = await createUser(ctx, {});
     await forgot(gone.email);
     const token = tokenFrom(ctx.outbox[0]!.text);
-    await ctx.prisma.user.update({ where: { id: gone.id }, data: { status: "DISABLED" } });
+    await ctx.db.user.update({ where: { id: gone.id }, data: { status: "DISABLED" } });
     expect((await reset(token)).body.error.code).toBe("INVALID_RESET_TOKEN");
   });
 });

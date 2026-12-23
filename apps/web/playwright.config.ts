@@ -4,9 +4,9 @@ import { defineConfig, devices } from "@playwright/test";
 
 loadEnv({ path: path.resolve(__dirname, "../../.env"), quiet: true });
 
-const testDb = process.env.TEST_DATABASE_URL;
+const testDb = process.env.TEST_MONGODB_URI;
 if (!testDb || !/peopleos_test/.test(testDb)) {
-  throw new Error("E2E needs TEST_DATABASE_URL pointing at peopleos_test (it wipes that database).");
+  throw new Error("E2E needs TEST_MONGODB_URI pointing at peopleos_test (it wipes that database).");
 }
 
 export const E2E = { api: 4100, web: 3100 };
@@ -44,7 +44,7 @@ export default defineConfig({
         NODE_ENV: "test",
         API_PORT: String(E2E.api),
         WEB_ORIGIN: `http://localhost:${E2E.web}`,
-        DATABASE_URL: testDb,
+        MONGODB_URI: testDb,
         LOG_LEVEL: "warn",
         RATE_LIMIT_PER_MINUTE: "100000",
         LOGIN_RATE_LIMIT_PER_MINUTE: "100000",

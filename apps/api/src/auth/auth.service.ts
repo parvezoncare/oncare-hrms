@@ -13,7 +13,7 @@ import { generateSecret, otpauthUrl, verifyTotp } from "../crypto/totp";
 import { EmailService } from "../email/email.service";
 import { formatIst } from "../email/format";
 import { passwordChangedEmail } from "../email/templates";
-import { PRISMA, type Db } from "../infra/infra.module";
+import { DB, type Db } from "../infra/infra.module";
 import { SessionService, type IssuedTokens } from "./session.service";
 import { TokenService } from "./token.service";
 
@@ -28,7 +28,7 @@ const mfaContext = (userId: string) => `User.mfaSecret:${userId}`;
 @Injectable()
 export class AuthService {
   constructor(
-    @Inject(PRISMA) private readonly prisma: Db,
+    @Inject(DB) private readonly db: Db,
     @Inject(ENV) private readonly env: Env,
     private readonly sessions: SessionService,
     private readonly tokens: TokenService,
@@ -41,7 +41,7 @@ export class AuthService {
   // ---------------------------------------------------------------- login
 
   async login(input: LoginInput, meta: RequestMeta): Promise<LoginOutcome> {
-    const user = await this.prisma.user.findFirst({ where: { email: input.email, deletedAt: null } });
+    const user = await this.db.user.findFirst({ where: { email: input.email, deletedAt: null } });
 
     if (!user) {
       await burnPasswordCheck(input.password);
@@ -76,7 +76,7 @@ export class AuthService {
 
   async loginWithMfa(mfaToken: string, code: string, clientType: ClientType, meta: RequestMeta): Promise<LoginOutcome> {
     const userId = await this.tokens.verifyMfa(mfaToken);
-    const user = await this.prisma.user.findFirst({ where: { id: userId, deletedAt: null } });
+    const user = await this.db.user.findFirst({ where: { id: userId, deletedAt: null } });
     if (!user || user.status !== "ACTIVE" || !user.mfaEnabled || !user.mfaSecretEnc) {
       throw AppError.unauthorized("INVALID_MFA_TOKEN", "MFA challenge expired. Sign in again.");
     }
@@ -94,19 +94,19 @@ export class AuthService {
       throw AppError.unauthorized("INVALID_MFA_CODE", "The code is incorrect or has expired");
     }
     // Conditional update: only one request can consume a given time step (replay protection).
-    const consumed = await this.prisma.user.updateMany({
-      where: { id: user.id, OR: [{ mfaLastStep: null }, { mfaLastStep: { lt: BigInt(check.step!) } }] },
-      data: { mfaLastStep: BigInt(check.step!) },
+    const consumed = await this.db.user.updateMany({
+      where: { id: user.id, $or: [{ mfaLastStep: null }, { mfaLastStep: { $lt: check.step! } }] },
+      data: { mfaLastStep: check.step! },
     });
     if (consumed.count !== 1) throw AppError.unauthorized("INVALID_MFA_CODE", "The code is incorrect or has expired");
     return this.completeLogin(user.id, clientType, meta);
   }
 
   private async completeLogin(userId: string, clientType: ClientType, meta: RequestMeta): Promise<LoginOutcome> {
-    await this.prisma.user.update({ where: { id: userId }, data: { failedLoginCount: 0, lockedUntil: null, lastLoginAt: new Date() } });
+    await this.db.user.update({ where: { id: userId }, data: { failedLoginCount: 0, lockedUntil: null, lastLoginAt: new Date() } });
     const issued = await this.sessions.create(userId, clientType, meta);
     const user = await this.currentUser(userId, issued.sessionId);
-    const u = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true } });
+    const u = await this.db.user.findByIdOrThrow(userId);
     await this.recordLogin(userId, u.email, true, null, meta);
     return { response: { status: "AUTHENTICATED", user }, issued, clientType };
   }
@@ -117,10 +117,10 @@ export class AuthService {
 
   private async registerFailure(userId: string, organizationId: string, email: string, reason: LoginFailureReason, meta: RequestMeta) {
     await this.recordLogin(userId, email, false, reason, meta);
-    const updated = await this.prisma.user.update({ where: { id: userId }, data: { failedLoginCount: { increment: 1 } }, select: { failedLoginCount: true } });
+    const updated = await this.db.user.update({ where: { id: userId }, inc: { failedLoginCount: 1 } });
     if (updated.failedLoginCount >= this.env.MAX_FAILED_LOGINS) {
       const until = new Date(Date.now() + this.env.LOCKOUT_MINUTES * 60_000);
-      await this.prisma.user.update({ where: { id: userId }, data: { lockedUntil: until, failedLoginCount: 0 } });
+      await this.db.user.update({ where: { id: userId }, data: { lockedUntil: until, failedLoginCount: 0 } });
       await this.sessions.revokeAllForUser(userId, "ACCOUNT_LOCKED");
       await this.audit.record({
         action: "auth.account_locked",
@@ -135,7 +135,7 @@ export class AuthService {
   }
 
   private recordLogin(userId: string | null, email: string, success: boolean, reason: LoginFailureReason | null, meta: RequestMeta) {
-    return this.prisma.loginHistory.create({
+    return this.db.loginHistory.create({
       data: { userId, emailAttempted: email, success, failureReason: reason, ipAddress: meta.ipAddress, userAgent: meta.userAgent },
     });
   }
@@ -169,12 +169,12 @@ export class AuthService {
   // ------------------------------------------------------------- password
 
   async changePassword(auth: AuthContext, input: ChangePasswordInput, meta: RequestMeta): Promise<void> {
-    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: auth.userId } });
+    const user = await this.db.user.findByIdOrThrow(auth.userId);
     if (!(await verifyPassword(input.currentPassword, user.passwordHash))) {
       await this.registerFailure(user.id, user.organizationId, user.email, "BAD_PASSWORD", meta);
       throw AppError.badRequest("CURRENT_PASSWORD_INCORRECT", "Current password is incorrect");
     }
-    await this.prisma.user.update({
+    await this.db.user.update({
       where: { id: user.id },
       data: { passwordHash: await hashPassword(input.newPassword), mustChangePassword: false, passwordChangedAt: new Date() },
     });
@@ -194,32 +194,32 @@ export class AuthService {
   // ------------------------------------------------------------------ MFA
 
   async beginMfaSetup(auth: AuthContext) {
-    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: auth.userId } });
+    const user = await this.db.user.findByIdOrThrow(auth.userId);
     if (user.mfaEnabled) throw AppError.conflict("MFA_ALREADY_ENABLED", "Two-factor authentication is already enabled");
     const secret = generateSecret();
-    await this.prisma.user.update({ where: { id: user.id }, data: { mfaSecretEnc: this.crypto.encrypt(secret, mfaContext(user.id)), mfaLastStep: null } });
+    await this.db.user.update({ where: { id: user.id }, data: { mfaSecretEnc: this.crypto.encrypt(secret, mfaContext(user.id)), mfaLastStep: null } });
     return { secret, otpauthUrl: otpauthUrl({ secret, account: user.email, issuer: "Oncare" }) };
   }
 
   async enableMfa(auth: AuthContext, code: string, meta: RequestMeta): Promise<void> {
-    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: auth.userId } });
+    const user = await this.db.user.findByIdOrThrow(auth.userId);
     if (user.mfaEnabled) throw AppError.conflict("MFA_ALREADY_ENABLED", "Two-factor authentication is already enabled");
     if (!user.mfaSecretEnc) throw AppError.badRequest("MFA_SETUP_NOT_STARTED", "Start MFA setup first");
     const secret = this.crypto.decrypt(user.mfaSecretEnc, mfaContext(user.id));
     const check = verifyTotp(secret, code, Date.now());
     if (!check.valid) throw AppError.badRequest("INVALID_MFA_CODE", "The code is incorrect or has expired");
-    await this.prisma.user.update({ where: { id: user.id }, data: { mfaEnabled: true, mfaLastStep: BigInt(check.step!) } });
+    await this.db.user.update({ where: { id: user.id }, data: { mfaEnabled: true, mfaLastStep: check.step! } });
     await this.audit.record({ action: "auth.mfa_enabled", entityType: "User", entityId: user.id, actor: auth, meta });
   }
 
   async disableMfa(auth: AuthContext, password: string, code: string, meta: RequestMeta): Promise<void> {
-    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: auth.userId } });
+    const user = await this.db.user.findByIdOrThrow(auth.userId);
     if (!user.mfaEnabled || !user.mfaSecretEnc) throw AppError.conflict("MFA_NOT_ENABLED", "Two-factor authentication is not enabled");
     if (!(await verifyPassword(password, user.passwordHash))) throw AppError.badRequest("CURRENT_PASSWORD_INCORRECT", "Password is incorrect");
     const secret = this.crypto.decrypt(user.mfaSecretEnc, mfaContext(user.id));
     const check = verifyTotp(secret, code, Date.now(), user.mfaLastStep == null ? null : Number(user.mfaLastStep));
     if (!check.valid) throw AppError.badRequest("INVALID_MFA_CODE", "The code is incorrect or has expired");
-    await this.prisma.user.update({ where: { id: user.id }, data: { mfaEnabled: false, mfaSecretEnc: null, mfaLastStep: null } });
+    await this.db.user.update({ where: { id: user.id }, data: { mfaEnabled: false, mfaSecretEnc: null, mfaLastStep: null } });
     await this.audit.record({ action: "auth.mfa_disabled", entityType: "User", entityId: user.id, actor: auth, meta });
   }
 
@@ -231,7 +231,7 @@ export class AuthService {
   }
 
   async revokeOwnSession(auth: AuthContext, sessionId: string, meta: RequestMeta): Promise<void> {
-    const s = await this.prisma.session.findFirst({ where: { id: sessionId, userId: auth.userId, revokedAt: null } });
+    const s = await this.db.session.findFirst({ where: { id: sessionId, userId: auth.userId, revokedAt: null } });
     if (!s) throw AppError.notFound("Session");
     await this.sessions.revoke(s.id, "USER_REVOKED");
     await this.audit.record({ action: "auth.session_revoked", entityType: "Session", entityId: s.id, actor: auth, meta });
@@ -243,12 +243,8 @@ export class AuthService {
     return count;
   }
 
-  loginHistory(userId: string, take = 20) {
-    return this.prisma.loginHistory.findMany({
-      where: { userId },
-      orderBy: { createdAt: "desc" },
-      take,
-      select: { id: true, success: true, failureReason: true, ipAddress: true, userAgent: true, createdAt: true },
-    });
+  async loginHistory(userId: string, take = 20) {
+    const rows = await this.db.loginHistory.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take });
+    return rows.map((r) => ({ id: r.id, success: r.success, failureReason: r.failureReason, ipAddress: r.ipAddress, userAgent: r.userAgent, createdAt: r.createdAt }));
   }
 }

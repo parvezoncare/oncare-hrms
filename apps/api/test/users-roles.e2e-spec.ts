@@ -14,7 +14,7 @@ afterAll(async () => {
   await ctx.close();
 });
 
-const roleId = async (key: string) => (await ctx.prisma.role.findUniqueOrThrow({ where: { organizationId_key: { organizationId: ctx.orgId, key } } })).id;
+const roleId = async (key: string) => (await ctx.db.role.findFirstOrThrow({ where: { organizationId: ctx.orgId, key } })).id;
 
 describe("creating users", () => {
   it("returns a one-time temporary password that forces a change at first login", async () => {
@@ -29,7 +29,7 @@ describe("creating users", () => {
     expect(res.body.user.passwordHash).toBeUndefined();
     const temp: string = res.body.temporaryPassword;
 
-    const stored = await ctx.prisma.user.findUniqueOrThrow({ where: { email: "new.person@test.local" } });
+    const stored = await ctx.db.user.findFirstOrThrow({ where: { email: "new.person@test.local" } });
     expect(stored.passwordHash).not.toContain(temp);
 
     const { token } = await login(ctx, "new.person@test.local", temp);
@@ -58,7 +58,7 @@ describe("creating users", () => {
     });
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe("CENTRE_NOT_FOUND");
-    expect(await ctx.prisma.user.count({ where: { email: "ghost@test.local" } })).toBe(0);
+    expect(await ctx.db.user.count({ where: { email: "ghost@test.local" } })).toBe(0);
   });
 
   it("never exposes secrets in list or detail responses", async () => {
@@ -76,9 +76,7 @@ describe("privilege escalation", () => {
   }
 
   it("a role manager cannot grant Super Admin (permissions they do not hold)", async () => {
-    const mgr = await ctx.prisma.role.create({ data: { organizationId: ctx.orgId, key: "GRANT_ONLY", name: "Grant only" } });
-    const perms = await ctx.prisma.permission.findMany({ where: { code: { in: ["role:read", "role:manage", "user:read"] } } });
-    await ctx.prisma.rolePermission.createMany({ data: perms.map((p) => ({ roleId: mgr.id, permissionId: p.id })) });
+    const mgr = await ctx.db.role.create({ data: { organizationId: ctx.orgId, key: "GRANT_ONLY", name: "Grant only", permissions: ["role:read", "role:manage", "user:read"] } });
     const m = await createUser(ctx, { grants: [{ roleKey: "GRANT_ONLY", scopeType: "ORGANIZATION" }] });
     const { token } = await login(ctx, m.email);
     const target = await createUser(ctx, {});
@@ -87,7 +85,7 @@ describe("privilege escalation", () => {
     });
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe("PRIVILEGE_ESCALATION");
-    expect(await ctx.prisma.userRoleAssignment.count({ where: { userId: target.id } })).toBe(0);
+    expect(await ctx.db.userRoleAssignment.count({ where: { userId: target.id } })).toBe(0);
   });
 
   it("HR admin cannot be granted role:manage, so cannot edit grants at all", async () => {
@@ -99,9 +97,7 @@ describe("privilege escalation", () => {
   });
 
   it("a role manager cannot mint a custom role with permissions they lack", async () => {
-    const mgr = await ctx.prisma.role.create({ data: { organizationId: ctx.orgId, key: "ROLE_MANAGER", name: "Role manager" } });
-    const perms = await ctx.prisma.permission.findMany({ where: { code: { in: ["role:read", "role:manage", "user:read"] } } });
-    await ctx.prisma.rolePermission.createMany({ data: perms.map((p) => ({ roleId: mgr.id, permissionId: p.id })) });
+    const mgr = await ctx.db.role.create({ data: { organizationId: ctx.orgId, key: "ROLE_MANAGER", name: "Role manager", permissions: ["role:read", "role:manage", "user:read"] } });
     const u = await createUser(ctx, { grants: [{ roleKey: "ROLE_MANAGER", scopeType: "ORGANIZATION" }] });
     const { token } = await login(ctx, u.email);
 
@@ -121,9 +117,7 @@ describe("privilege escalation", () => {
   });
 
   it("a centre-scoped holder cannot hand out the same role organization-wide", async () => {
-    const mgr = await ctx.prisma.role.create({ data: { organizationId: ctx.orgId, key: "SCOPED_MANAGER", name: "Scoped manager" } });
-    const perms = await ctx.prisma.permission.findMany({ where: { code: { in: ["role:manage", "user:manage", "user:read", "role:read", "centre:read"] } } });
-    await ctx.prisma.rolePermission.createMany({ data: perms.map((p) => ({ roleId: mgr.id, permissionId: p.id })) });
+    const mgr = await ctx.db.role.create({ data: { organizationId: ctx.orgId, key: "SCOPED_MANAGER", name: "Scoped manager", permissions: ["role:manage", "user:manage", "user:read", "role:read", "centre:read"] } });
     // role:manage held only for centre C1 means the organization-wide endpoints reject outright
     const u = await createUser(ctx, { grants: [{ roleKey: "SCOPED_MANAGER", scopeType: "CENTRE", centreId: s.c1.id }] });
     const { token } = await login(ctx, u.email);
@@ -146,7 +140,7 @@ describe("privilege escalation", () => {
 
 describe("last Super Admin protection", () => {
   it("cannot disable or demote the only active Super Admin", async () => {
-    const admin = await ctx.prisma.user.findUniqueOrThrow({ where: { email: "root@test.local" } });
+    const admin = await ctx.db.user.findFirstOrThrow({ where: { email: "root@test.local" } });
     const self = await ctx.http().patch(api(`/users/${admin.id}/status`)).set(bearer(adminToken)).send({ status: "DISABLED" });
     expect(self.status).toBe(409);
 
@@ -159,7 +153,7 @@ describe("last Super Admin protection", () => {
     expect(demote.status).toBe(409);
     expect(demote.body.error.code).toBe("LAST_SUPER_ADMIN");
     // re-enable for the remaining tests (disabling revoked the admin's sessions, so sign in again)
-    await ctx.prisma.user.update({ where: { id: admin.id }, data: { status: "ACTIVE" } });
+    await ctx.db.user.update({ where: { id: admin.id }, data: { status: "ACTIVE" } });
     adminToken = await loginAdmin(ctx);
   });
 });
@@ -173,13 +167,13 @@ describe("account administration", () => {
     expect((await ctx.http().get(api("/auth/me")).set(bearer(token))).status).toBe(401);
     expect((await ctx.http().post(api("/auth/login")).send({ email: u.email, password: PASSWORD })).status).toBe(401);
 
-    await ctx.prisma.user.update({ where: { id: u.id }, data: { lockedUntil: new Date(Date.now() + 600_000), failedLoginCount: 3 } });
+    await ctx.db.user.update({ where: { id: u.id }, data: { lockedUntil: new Date(Date.now() + 600_000), failedLoginCount: 3 } });
     await ctx.http().patch(api(`/users/${u.id}/status`)).set(bearer(adminToken)).send({ status: "ACTIVE" });
     expect((await login(ctx, u.email)).token).toBeTruthy();
   });
 
   it("admin cannot disable their own account", async () => {
-    const me = await ctx.prisma.user.findUniqueOrThrow({ where: { email: "root@test.local" } });
+    const me = await ctx.db.user.findFirstOrThrow({ where: { email: "root@test.local" } });
     const res = await ctx.http().patch(api(`/users/${me.id}/status`)).set(bearer(adminToken)).send({ status: "DISABLED" });
     expect(res.status).toBe(409);
   });
@@ -232,7 +226,7 @@ describe("role changes take effect immediately", () => {
     expect((await ctx.http().get(api("/audit-logs")).set(bearer(token))).status).toBe(403);
     // in-use roles cannot be deleted; unused custom roles can
     expect((await ctx.http().delete(api(`/roles/${role.body.id}`)).set(bearer(adminToken))).status).toBe(409);
-    await ctx.prisma.userRoleAssignment.deleteMany({ where: { roleId: role.body.id } });
+    await ctx.db.userRoleAssignment.deleteMany({ where: { roleId: role.body.id } });
     expect((await ctx.http().delete(api(`/roles/${role.body.id}`)).set(bearer(adminToken))).status).toBe(204);
   });
 

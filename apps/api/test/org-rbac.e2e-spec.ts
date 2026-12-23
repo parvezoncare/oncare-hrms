@@ -16,9 +16,7 @@ const api = (path: string) => `/api/v1${path}`;
 /** A user who can manage centres, but only inside one centre. */
 let roleSeq = 0;
 async function centreAdmin(centreId: string) {
-  const role = await ctx.prisma.role.create({ data: { organizationId: ctx.orgId, key: `CENTRE_ADMIN_${++roleSeq}`, name: "Centre Admin" } });
-  const perms = await ctx.prisma.permission.findMany({ where: { code: { in: ["centre:read", "centre:manage", "legal_entity:read", "department:read", "department:manage", "designation:read", "designation:manage", "organization:read"] } } });
-  await ctx.prisma.rolePermission.createMany({ data: perms.map((p) => ({ roleId: role.id, permissionId: p.id })) });
+  const role = await ctx.db.role.create({ data: { organizationId: ctx.orgId, key: `CENTRE_ADMIN_${++roleSeq}`, name: "Centre Admin", permissions: ["centre:read", "centre:manage", "legal_entity:read", "department:read", "department:manage", "designation:read", "designation:manage", "organization:read"] } });
   const u = await createUser(ctx, { grants: [{ roleKey: role.key, scopeType: "CENTRE", centreId }] });
   return (await login(ctx, u.email)).token;
 }
@@ -46,7 +44,7 @@ describe("cross-centre access restrictions", () => {
     const body = { name: "Centre One Renamed", city: "Pune", timezone: "Asia/Kolkata" };
     expect((await ctx.http().put(api(`/centres/${s.c1.id}`)).set(bearer(token)).send(body)).status).toBe(200);
     expect((await ctx.http().put(api(`/centres/${s.c2.id}`)).set(bearer(token)).send(body)).status).toBe(404);
-    expect((await ctx.prisma.centre.findUniqueOrThrow({ where: { id: s.c2.id } })).name).toBe("Centre Two");
+    expect((await ctx.db.centre.findFirstOrThrow({ where: { id: s.c2.id } })).name).toBe("Centre Two");
   });
 
   it("cannot create centres or toggle other centres (needs entity or organization scope)", async () => {
@@ -57,7 +55,7 @@ describe("cross-centre access restrictions", () => {
   });
 
   it("legal-entity scope covers every centre of that entity and none of another", async () => {
-    const role = await ctx.prisma.role.findUniqueOrThrow({ where: { organizationId_key: { organizationId: ctx.orgId, key: "HR_ADMIN" } } });
+    const role = await ctx.db.role.findFirstOrThrow({ where: { organizationId: ctx.orgId, key: "HR_ADMIN" } });
     const u = await createUser(ctx, { grants: [{ roleKey: role.key, scopeType: "LEGAL_ENTITY", legalEntityId: s.le.id }] });
     const { token } = await login(ctx, u.email);
     const res = await ctx.http().get(api("/centres")).set(bearer(token));
@@ -152,10 +150,10 @@ describe("organization structure (HR admin)", () => {
   });
 
   it("refuses to deactivate a centre that employees currently work at", async () => {
-    const dept = await ctx.prisma.department.create({ data: { organizationId: ctx.orgId, centreId: s.c2.id, code: "OPS", name: "Operations" } });
-    const des = await ctx.prisma.designation.create({ data: { organizationId: ctx.orgId, departmentId: dept.id, code: "ANL", name: "Analyst" } });
-    const emp = await ctx.prisma.employee.create({ data: employeeFixture(ctx.orgId, "E001", { workEmail: "ab@test.local" }) });
-    await ctx.prisma.employment.create({
+    const dept = await ctx.db.department.create({ data: { organizationId: ctx.orgId, centreId: s.c2.id, code: "OPS", name: "Operations" } });
+    const des = await ctx.db.designation.create({ data: { organizationId: ctx.orgId, departmentId: dept.id, centreId: dept.centreId, code: "ANL", name: "Analyst" } });
+    const emp = await ctx.db.employee.create({ data: employeeFixture(ctx.orgId, "E001", { workEmail: "ab@test.local" }) });
+    await ctx.db.employment.create({
       data: { employeeId: emp.id, legalEntityId: s.le.id, centreId: s.c2.id, departmentId: dept.id, designationId: des.id, effectiveFrom: new Date("2025-01-01") },
     });
     const res = await ctx.http().patch(api(`/centres/${s.c2.id}/active`)).set(bearer(token)).send({ isActive: false });
@@ -199,7 +197,7 @@ describe("organization structure (HR admin)", () => {
   it("returns real setup counts", async () => {
     const res = await ctx.http().get(api("/organization/setup-summary")).set(bearer(token));
     expect(res.body).toMatchObject({ users: expect.any(Number), centres: expect.any(Number) });
-    expect(res.body.centres).toBe(await ctx.prisma.centre.count({ where: { isActive: true, deletedAt: null } }));
+    expect(res.body.centres).toBe(await ctx.db.centre.count({ where: { isActive: true, deletedAt: null } }));
   });
 
   it("rejects malformed ids", async () => {
@@ -210,7 +208,7 @@ describe("organization structure (HR admin)", () => {
 describe("audit trail", () => {
   it("records who changed what, redacts secrets, and is append-only at the database level", async () => {
     const token = await loginAdmin(ctx);
-    const auditDept = await ctx.prisma.department.create({ data: { organizationId: ctx.orgId, centreId: s.c1.id, code: "AUDD", name: "Audit dept" } });
+    const auditDept = await ctx.db.department.create({ data: { organizationId: ctx.orgId, centreId: s.c1.id, code: "AUDD", name: "Audit dept" } });
     const create = await ctx.http().post(api("/designations")).set(bearer(token)).send({ code: "AUD", name: "Auditable", level: 3, departmentId: auditDept.id });
     await ctx.http().put(api(`/designations/${create.body.id}`)).set(bearer(token)).send({ name: "Auditable 2", level: 4 });
 
@@ -221,15 +219,15 @@ describe("audit trail", () => {
     expect(update.changes.name).toEqual({ from: "Auditable", to: "Auditable 2" });
     expect(update.requestId).toBeTruthy();
 
-    const row = await ctx.prisma.auditLog.findFirstOrThrow({});
-    await expect(ctx.prisma.auditLog.update({ where: { id: row.id }, data: { action: "tampered" } })).rejects.toThrow(/append-only/);
-    await expect(ctx.prisma.auditLog.delete({ where: { id: row.id } })).rejects.toThrow(/append-only/);
+    const row = await ctx.db.auditLog.findFirstOrThrow({});
+    await expect(ctx.db.auditLog.update({ where: { id: row.id }, data: { action: "tampered" } })).rejects.toThrow(/append-only/);
+    await expect(ctx.db.auditLog.delete({ where: { id: row.id } })).rejects.toThrow(/append-only/);
   });
 
   it("never stores passwords or hashes in audit entries", async () => {
     const token = await loginAdmin(ctx);
     await ctx.http().post(api("/users")).set(bearer(token)).send({ email: "audited@test.local", displayName: "Audited" });
-    const rows = await ctx.prisma.auditLog.findMany();
+    const rows = await ctx.db.auditLog.findMany();
     const dump = JSON.stringify(rows);
     expect(dump).not.toMatch(/argon2id/);
     expect(dump).not.toMatch(/temporaryPassword/i);
@@ -237,13 +235,13 @@ describe("audit trail", () => {
 
   it("leaves no audit entry behind when the audited change fails", async () => {
     const token = await loginAdmin(ctx);
-    const designations = await ctx.prisma.designation.count();
-    const audits = await ctx.prisma.auditLog.count({ where: { action: "designation.create" } });
+    const designations = await ctx.db.designation.count();
+    const audits = await ctx.db.auditLog.count({ where: { action: "designation.create" } });
     // A duplicate code fails the entity write; no audit row for the failed attempt may remain.
-    const auditDept = await ctx.prisma.department.findFirstOrThrow({ where: { code: "AUDD" } });
+    const auditDept = await ctx.db.department.findFirstOrThrow({ where: { code: "AUDD" } });
     const dup = await ctx.http().post(api("/designations")).set(bearer(token)).send({ code: "AUD", name: "Dup", departmentId: auditDept.id });
     expect(dup.status).toBe(409);
-    expect(await ctx.prisma.designation.count()).toBe(designations);
-    expect(await ctx.prisma.auditLog.count({ where: { action: "designation.create" } })).toBe(audits);
+    expect(await ctx.db.designation.count()).toBe(designations);
+    expect(await ctx.db.auditLog.count({ where: { action: "designation.create" } })).toBe(audits);
   });
 });

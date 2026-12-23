@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import type { Prisma } from "@peopleos/database";
+import { attach, contains, uuidv7, type EmployeeRow, type EmploymentRow } from "@peopleos/database";
 import { can, hasPermission, type ResourceContext } from "@peopleos/business-rules";
 import type { EmployeeCreateInput, EmployeeListQuery, EmployeeTransferInput, EmployeeUpdateInput } from "@peopleos/validation";
 import { AccessService } from "../access/access.service";
@@ -7,29 +7,33 @@ import { AuditService, diff } from "../audit/audit.service";
 import { AppError } from "../common/app-error";
 import { toActor, type AuthContext, type RequestMeta } from "../common/auth-context";
 import { FieldEncryption } from "../crypto/field-encryption";
-import { PRISMA, type Db, type Tx } from "../infra/infra.module";
+import { DB, type Db, type Tx } from "../infra/infra.module";
 import { SessionService } from "../auth/session.service";
-import { page, skipTake } from "../org/list";
+import { page } from "../org/list";
 import { UsersService } from "../users/users.service";
-import { employmentInclude, toEmployeeDto, toEmploymentDto } from "./employee-dto";
+import { toEmployeeDto, toEmploymentDto } from "./employee-dto";
 
 const toDate = (s: string) => new Date(`${s}T00:00:00Z`);
 const dayBefore = (s: string) => new Date(toDate(s).getTime() - 86_400_000);
 const MAX_HIERARCHY = 30;
 
-/** What a list row needs: the person and where they currently work. */
-const listInclude = {
-  user: { select: { id: true, status: true } },
-  employments: { where: { effectiveTo: null }, include: employmentInclude },
-} satisfies Prisma.EmployeeInclude;
-
 type SensitiveInput = Pick<EmployeeUpdateInput, "pan" | "aadhaar" | "uan" | "esiNumber" | "bankName" | "bankAccountHolder" | "bankAccountNumber" | "bankIfsc">;
 const SENSITIVE_KEYS = ["pan", "aadhaar", "uan", "esiNumber", "bankName", "bankAccountHolder", "bankAccountNumber", "bankIfsc"] as const;
+
+/** An employment period with the names of the centre, department, post and manager it refers to. */
+type EmploymentView = EmploymentRow & {
+  centre: { id: string; name: string; code: string };
+  department: { id: string; name: string; code: string };
+  designation: { id: string; name: string; code: string };
+  reportingManager: { id: string; employeeCode: string; firstName: string; lastName: string } | null;
+};
+/** An employee with their sign-in account (if any) and current employment. */
+type EmployeeView = EmployeeRow & { user: { id: string; status: string } | null; employments: EmploymentView[] };
 
 @Injectable()
 export class EmployeesService {
   constructor(
-    @Inject(PRISMA) private readonly prisma: Db,
+    @Inject(DB) private readonly db: Db,
     private readonly access: AccessService,
     private readonly audit: AuditService,
     private readonly crypto: FieldEncryption,
@@ -39,23 +43,28 @@ export class EmployeesService {
 
   // ----------------------------------------------------------------------- scope helpers
 
-  /** Employees who report to `managerId`, directly or through others. UNION stops loops. */
-  private async reportIds(db: Db | Tx, managerId: string): Promise<string[]> {
-    const rows = await db.$queryRaw<{ id: string }[]>`
-      WITH RECURSIVE tree AS (
-        SELECT e."employeeId" AS id FROM "Employment" e WHERE e."reportingManagerId" = ${managerId}::uuid AND e."effectiveTo" IS NULL
-        UNION
-        SELECT e2."employeeId" FROM "Employment" e2 JOIN tree t ON e2."reportingManagerId" = t.id WHERE e2."effectiveTo" IS NULL
-      ) SELECT id FROM tree`;
-    return rows.map((r) => r.id);
+  /** Employees who report to `managerId`, directly or through others. A visited set stops loops. */
+  private async reportIds(managerId: string, tx?: Tx): Promise<string[]> {
+    const seen = new Set<string>();
+    let frontier = [managerId];
+    for (let depth = 0; depth < MAX_HIERARCHY && frontier.length; depth++) {
+      const rows = await this.db.employment.findMany({ where: { reportingManagerId: { $in: frontier }, effectiveTo: null }, tx });
+      frontier = [];
+      for (const r of rows) {
+        if (seen.has(r.employeeId) || r.employeeId === managerId) continue;
+        seen.add(r.employeeId);
+        frontier.push(r.employeeId);
+      }
+    }
+    return [...seen];
   }
 
   /** Managers above `employeeId`, nearest first. Used for TEAM-scope checks and cycle detection. */
-  private async managerChain(db: Db | Tx, employeeId: string): Promise<string[]> {
+  private async managerChain(employeeId: string, tx?: Tx): Promise<string[]> {
     const chain: string[] = [];
     let cursor: string | null = employeeId;
     for (let i = 0; i < MAX_HIERARCHY && cursor; i++) {
-      const row: { reportingManagerId: string | null } | null = await db.employment.findFirst({ where: { employeeId: cursor, effectiveTo: null }, select: { reportingManagerId: true } });
+      const row: EmploymentRow | null = await this.db.employment.findFirst({ where: { employeeId: cursor, effectiveTo: null }, tx });
       cursor = row?.reportingManagerId ?? null;
       if (cursor) {
         if (chain.includes(cursor)) break;
@@ -65,51 +74,91 @@ export class EmployeesService {
     return chain;
   }
 
-  private async contextFor(db: Db | Tx, employeeId: string): Promise<ResourceContext> {
-    const current = await db.employment.findFirst({ where: { employeeId, effectiveTo: null }, select: { centreId: true, legalEntityId: true } });
+  private async contextFor(employeeId: string, tx?: Tx): Promise<ResourceContext> {
+    const current = await this.db.employment.findFirst({ where: { employeeId, effectiveTo: null }, tx });
     return {
       centreId: current?.centreId ?? null,
       legalEntityId: current?.legalEntityId ?? null,
       ownerEmployeeId: employeeId,
-      managerChainIds: await this.managerChain(db, employeeId),
+      managerChainIds: await this.managerChain(employeeId, tx),
     };
   }
 
   /** Database filter for the employees a caller may see. */
-  private async visibility(auth: AuthContext, permission: "employee:read"): Promise<Prisma.EmployeeWhereInput> {
+  private async visibility(auth: AuthContext, permission: "employee:read"): Promise<Record<string, unknown>> {
     const s = this.access.scope(auth, permission);
     if (s.organization) return {};
-    const clauses: Prisma.EmployeeWhereInput[] = [];
-    if (s.legalEntityIds.length) clauses.push({ employments: { some: { effectiveTo: null, legalEntityId: { in: s.legalEntityIds } } } });
-    if (s.centreIds.length) clauses.push({ employments: { some: { effectiveTo: null, centreId: { in: s.centreIds } } } });
-    if (s.team && auth.employeeId) clauses.push({ id: { in: await this.reportIds(this.prisma, auth.employeeId) } });
-    if (s.self && auth.employeeId) clauses.push({ id: auth.employeeId });
-    return clauses.length ? { OR: clauses } : { id: { in: [] } };
+    const ids = new Set<string>();
+    const current = { effectiveTo: null };
+    if (s.legalEntityIds.length) (await this.db.employment.distinct("employeeId", { ...current, legalEntityId: { $in: s.legalEntityIds } })).forEach((i) => ids.add(i));
+    if (s.centreIds.length) (await this.db.employment.distinct("employeeId", { ...current, centreId: { $in: s.centreIds } })).forEach((i) => ids.add(i));
+    if (s.team && auth.employeeId) (await this.reportIds(auth.employeeId)).forEach((i) => ids.add(i));
+    if (s.self && auth.employeeId) ids.add(auth.employeeId);
+    return { id: { $in: [...ids] } };
   }
 
   private canReveal(auth: AuthContext, ctx: ResourceContext): boolean {
     return can(toActor(auth), auth.grants, "employee:read_sensitive", ctx);
   }
 
+  // ------------------------------------------------------------------------ read models
+
+  /** Adds the centre, department, post and manager names to employment rows. */
+  private async employmentViews(rows: EmploymentRow[], tx?: Tx): Promise<EmploymentView[]> {
+    const a = await attach(rows, "centreId", this.db.centre, "centre", ["id", "name", "code"], tx);
+    const b = await attach(a, "departmentId", this.db.department, "department", ["id", "name", "code"], tx);
+    const c = await attach(b, "designationId", this.db.designation, "designation", ["id", "name", "code"], tx);
+    const d = await attach(
+      c.map((r) => ({ ...r, _mgr: r.reportingManagerId ?? "" })),
+      "_mgr",
+      this.db.employee,
+      "reportingManager",
+      ["id", "employeeCode", "firstName", "lastName"],
+      tx,
+    );
+    return d.map(({ _mgr, ...r }) => {
+      void _mgr;
+      return r as unknown as EmploymentView;
+    });
+  }
+
+  /** Adds the sign-in account and current employment to employee rows. */
+  private async hydrate(rows: EmployeeRow[], tx?: Tx): Promise<EmployeeView[]> {
+    if (!rows.length) return [];
+    const ids = rows.map((r) => r.id);
+    const users = await this.db.user.findMany({ where: { employeeId: { $in: ids } }, tx });
+    const userByEmployee = new Map(users.map((u) => [u.employeeId!, { id: u.id, status: u.status }]));
+    const current = await this.employmentViews(await this.db.employment.findMany({ where: { employeeId: { $in: ids }, effectiveTo: null }, tx }), tx);
+    const employmentByEmployee = new Map(current.map((e) => [e.employeeId, e]));
+    return rows.map((r) => ({ ...r, user: userByEmployee.get(r.id) ?? null, employments: employmentByEmployee.has(r.id) ? [employmentByEmployee.get(r.id)!] : [] }));
+  }
+
   // ----------------------------------------------------------------------------- queries
 
   async list(auth: AuthContext, q: EmployeeListQuery) {
-    const and: Prisma.EmployeeWhereInput[] = [{ organizationId: auth.organizationId, deletedAt: null }, await this.visibility(auth, "employee:read")];
+    const and: Record<string, unknown>[] = [{ organizationId: auth.organizationId, deletedAt: null }, await this.visibility(auth, "employee:read")];
     if (q.status) and.push({ status: q.status });
     if (q.centreId || q.departmentId || q.employmentType) {
-      and.push({ employments: { some: { effectiveTo: null, ...(q.centreId ? { centreId: q.centreId } : {}), ...(q.departmentId ? { departmentId: q.departmentId } : {}), ...(q.employmentType ? { employmentType: q.employmentType } : {}) } } });
+      const ids = await this.db.employment.distinct("employeeId", {
+        effectiveTo: null,
+        ...(q.centreId ? { centreId: q.centreId } : {}),
+        ...(q.departmentId ? { departmentId: q.departmentId } : {}),
+        ...(q.employmentType ? { employmentType: q.employmentType } : {}),
+      });
+      and.push({ id: { $in: ids } });
     }
     if (q.search) {
       for (const term of q.search.split(/\s+/).filter(Boolean).slice(0, 4)) {
-        const c = { contains: term, mode: "insensitive" as const };
-        and.push({ OR: [{ firstName: c }, { lastName: c }, { employeeCode: c }, { workEmail: c }, { mobile: { contains: term } }] });
+        const c = contains(term);
+        and.push({ $or: [{ firstName: c }, { lastName: c }, { employeeCode: c }, { workEmail: c }, { mobile: c }] });
       }
     }
-    const where: Prisma.EmployeeWhereInput = { AND: and };
-    const [total, rows] = await Promise.all([
-      this.prisma.employee.count({ where }),
-      this.prisma.employee.findMany({ where, orderBy: [{ employeeCode: "asc" }, { id: "asc" }], ...skipTake(q), include: listInclude }),
+    const where = { $and: and };
+    const [total, found] = await Promise.all([
+      this.db.employee.count({ where }),
+      this.db.employee.findMany({ where, orderBy: [{ employeeCode: "asc" }, { id: "asc" }], skip: (q.page - 1) * q.pageSize, take: q.pageSize }),
     ]);
+    const rows = await this.hydrate(found);
     const items = rows.map((r) => ({
       id: r.id,
       employeeCode: r.employeeCode,
@@ -126,10 +175,11 @@ export class EmployeesService {
   }
 
   /** Loads one employee the caller may read; out-of-scope ids answer 404. */
-  private async loadVisible(auth: AuthContext, id: string, db: Db | Tx = this.prisma) {
-    const row = await db.employee.findFirst({ where: { id, organizationId: auth.organizationId, deletedAt: null }, include: listInclude });
-    if (!row) throw AppError.notFound("Employee");
-    const ctx = await this.contextFor(db, id);
+  private async loadVisible(auth: AuthContext, id: string, tx?: Tx) {
+    const found = await this.db.employee.findFirst({ where: { id, organizationId: auth.organizationId, deletedAt: null }, tx });
+    if (!found) throw AppError.notFound("Employee");
+    const row = (await this.hydrate([found], tx))[0]!;
+    const ctx = await this.contextFor(id, tx);
     this.access.assertVisible(auth, "employee:read", ctx, "Employee");
     return { row, ctx };
   }
@@ -151,7 +201,7 @@ export class EmployeesService {
 
   async history(auth: AuthContext, id: string) {
     await this.loadVisible(auth, id);
-    const rows = await this.prisma.employment.findMany({ where: { employeeId: id }, orderBy: { effectiveFrom: "desc" }, include: employmentInclude });
+    const rows = await this.employmentViews(await this.db.employment.findMany({ where: { employeeId: id }, orderBy: { effectiveFrom: "desc" } }));
     return { items: rows.map(toEmploymentDto) };
   }
 
@@ -159,22 +209,22 @@ export class EmployeesService {
 
   /** Validates centre / department / post / manager as one consistent set of employment terms. */
   private async validateTerms(tx: Tx, auth: AuthContext, terms: { centreId: string; departmentId: string; designationId: string; reportingManagerId: string | null }, employeeId?: string) {
-    const centre = await tx.centre.findFirst({ where: { id: terms.centreId, organizationId: auth.organizationId, deletedAt: null } });
+    const centre = await this.db.centre.findFirst({ where: { id: terms.centreId, organizationId: auth.organizationId, deletedAt: null }, tx });
     if (!centre) throw AppError.badRequest("CENTRE_NOT_FOUND", "Centre does not exist");
     if (!centre.isActive) throw AppError.conflict("CENTRE_INACTIVE", "Centre is inactive");
-    const dept = await tx.department.findFirst({ where: { id: terms.departmentId, organizationId: auth.organizationId, deletedAt: null } });
+    const dept = await this.db.department.findFirst({ where: { id: terms.departmentId, organizationId: auth.organizationId, deletedAt: null }, tx });
     if (!dept || dept.centreId !== centre.id) throw AppError.badRequest("DEPARTMENT_NOT_IN_CENTRE", "That department does not belong to the chosen centre");
     if (!dept.isActive) throw AppError.conflict("DEPARTMENT_INACTIVE", "Department is inactive");
-    const post = await tx.designation.findFirst({ where: { id: terms.designationId, organizationId: auth.organizationId, deletedAt: null } });
+    const post = await this.db.designation.findFirst({ where: { id: terms.designationId, organizationId: auth.organizationId, deletedAt: null }, tx });
     if (!post || post.departmentId !== dept.id) throw AppError.badRequest("POST_NOT_IN_DEPARTMENT", "That post does not belong to the chosen department");
     if (!post.isActive) throw AppError.conflict("DESIGNATION_INACTIVE", "Post is inactive");
 
     if (terms.reportingManagerId) {
       if (terms.reportingManagerId === employeeId) throw AppError.badRequest("MANAGER_IS_SELF", "An employee cannot report to themself");
-      const mgr = await tx.employee.findFirst({ where: { id: terms.reportingManagerId, organizationId: auth.organizationId, deletedAt: null } });
+      const mgr = await this.db.employee.findFirst({ where: { id: terms.reportingManagerId, organizationId: auth.organizationId, deletedAt: null }, tx });
       if (!mgr) throw AppError.badRequest("MANAGER_NOT_FOUND", "Reporting manager does not exist");
       if (mgr.status === "ARCHIVED" || mgr.status === "EXITED") throw AppError.conflict("MANAGER_INACTIVE", "Reporting manager is no longer active");
-      if (employeeId && (await this.managerChain(tx, mgr.id)).includes(employeeId)) {
+      if (employeeId && (await this.managerChain(mgr.id, tx)).includes(employeeId)) {
         throw AppError.badRequest("MANAGER_CYCLE", "That manager already reports (directly or indirectly) to this employee");
       }
     }
@@ -182,21 +232,21 @@ export class EmployeesService {
   }
 
   private async assertUnique(tx: Tx, organizationId: string, employeeId: string | null, v: { workEmail?: string | null; pan?: string | null; aadhaar?: string | null }) {
-    const other = employeeId ? { id: { not: employeeId } } : {};
-    if (v.workEmail && (await tx.employee.findFirst({ where: { organizationId, workEmail: v.workEmail, ...other }, select: { id: true } }))) {
+    const other = employeeId ? { id: { $ne: employeeId } } : {};
+    if (v.workEmail && (await this.db.employee.findFirst({ where: { organizationId, workEmail: v.workEmail, ...other }, tx }))) {
       throw AppError.conflict("EMAIL_IN_USE", "Another employee already has this work email");
     }
-    if (v.pan && (await tx.employee.findFirst({ where: { organizationId, panHash: this.crypto.blindIndex(v.pan, "pan"), ...other }, select: { id: true } }))) {
+    if (v.pan && (await this.db.employee.findFirst({ where: { organizationId, panHash: this.crypto.blindIndex(v.pan, "pan"), ...other }, tx }))) {
       throw AppError.conflict("PAN_IN_USE", "Another employee already has this PAN");
     }
-    if (v.aadhaar && (await tx.employee.findFirst({ where: { organizationId, aadhaarHash: this.crypto.blindIndex(v.aadhaar, "aadhaar"), ...other }, select: { id: true } }))) {
+    if (v.aadhaar && (await this.db.employee.findFirst({ where: { organizationId, aadhaarHash: this.crypto.blindIndex(v.aadhaar, "aadhaar"), ...other }, tx }))) {
       throw AppError.conflict("AADHAAR_IN_USE", "Another employee already has this Aadhaar number");
     }
   }
 
   /** Encrypts identity and bank details for storage. Only provided values are returned. */
-  private seal(id: string, v: SensitiveInput): Prisma.EmployeeUncheckedUpdateInput {
-    const data: Prisma.EmployeeUncheckedUpdateInput = {};
+  private seal(id: string, v: SensitiveInput): Record<string, unknown> {
+    const data: Record<string, unknown> = {};
     if (v.pan) Object.assign(data, { panEnc: this.crypto.encrypt(v.pan, `Employee.pan:${id}`), panLast4: v.pan.slice(-4), panHash: this.crypto.blindIndex(v.pan, "pan") });
     if (v.aadhaar) Object.assign(data, { aadhaarEnc: this.crypto.encrypt(v.aadhaar, `Employee.aadhaar:${id}`), aadhaarLast4: v.aadhaar.slice(-4), aadhaarHash: this.crypto.blindIndex(v.aadhaar, "aadhaar") });
     if (v.bankAccountNumber) Object.assign(data, { bankAccountEnc: this.crypto.encrypt(v.bankAccountNumber, `Employee.bankAccount:${id}`), bankAccountLast4: v.bankAccountNumber.slice(-4) });
@@ -214,21 +264,17 @@ export class EmployeesService {
 
   private async nextCode(tx: Tx, organizationId: string): Promise<string> {
     for (let attempt = 0; attempt < 10; attempt++) {
-      // The increment locks the organization row until commit, so concurrent hires get distinct numbers.
-      const org = await tx.organization.update({
-        where: { id: organizationId },
-        data: { employeeCodeNext: { increment: 1 } },
-        select: { employeeCodePrefix: true, employeeCodePadding: true, employeeCodeNext: true },
-      });
+      // The atomic increment inside the transaction hands each concurrent hire a distinct number.
+      const org = await this.db.organization.update({ where: { id: organizationId }, inc: { employeeCodeNext: 1 }, tx });
       const code = `${org.employeeCodePrefix}${String(org.employeeCodeNext - 1).padStart(org.employeeCodePadding, "0")}`;
-      if (!(await tx.employee.findFirst({ where: { organizationId, employeeCode: code }, select: { id: true } }))) return code;
+      if (!(await this.db.employee.findFirst({ where: { organizationId, employeeCode: code }, tx }))) return code;
     }
     throw AppError.conflict("CODE_GENERATION_FAILED", "Could not generate a free employee code");
   }
 
   async create(auth: AuthContext, input: EmployeeCreateInput, meta: RequestMeta) {
     const sensitiveProvided = this.providedSensitive(input);
-    return this.prisma.$transaction(async (tx) => {
+    const id = await this.db.transaction(async (tx) => {
       const centre = await this.validateTerms(tx, auth, input);
       const ctx: ResourceContext = { centreId: centre.id, legalEntityId: centre.legalEntityId };
       this.access.assert(auth, "employee:create", ctx);
@@ -236,8 +282,10 @@ export class EmployeesService {
       await this.assertUnique(tx, auth.organizationId, null, input);
 
       const employeeCode = await this.nextCode(tx, auth.organizationId);
-      const created = await tx.employee.create({
+      const employeeId = uuidv7();
+      await this.db.employee.create({
         data: {
+          id: employeeId,
           organizationId: auth.organizationId,
           employeeCode,
           firstName: input.firstName,
@@ -257,27 +305,29 @@ export class EmployeesService {
           emergencyContactPhone: input.emergencyContactPhone,
           dateOfJoining: toDate(input.dateOfJoining),
           probationEndDate: input.probationEndDate ? toDate(input.probationEndDate) : null,
-          employments: {
-            create: {
-              legalEntityId: centre.legalEntityId,
-              centreId: centre.id,
-              departmentId: input.departmentId,
-              designationId: input.designationId,
-              reportingManagerId: input.reportingManagerId,
-              employmentType: input.employmentType,
-              effectiveFrom: toDate(input.dateOfJoining),
-              changeReason: "JOINING",
-            },
-          },
+          ...this.seal(employeeId, input),
         },
+        tx,
       });
-      if (sensitiveProvided.length) await tx.employee.update({ where: { id: created.id }, data: this.seal(created.id, input) });
-
+      await this.db.employment.create({
+        data: {
+          employeeId,
+          legalEntityId: centre.legalEntityId,
+          centreId: centre.id,
+          departmentId: input.departmentId,
+          designationId: input.designationId,
+          reportingManagerId: input.reportingManagerId,
+          employmentType: input.employmentType,
+          effectiveFrom: toDate(input.dateOfJoining),
+          changeReason: "JOINING",
+        },
+        tx,
+      });
       await this.audit.record(
         {
           action: "employee.create",
           entityType: "Employee",
-          entityId: created.id,
+          entityId: employeeId,
           actor: auth,
           // Identity and bank values are never written to the audit log; only which groups were provided.
           changes: { employeeCode, name: `${input.firstName} ${input.lastName}`, centreId: centre.id, departmentId: input.departmentId, designationId: input.designationId, sensitiveFieldsProvided: sensitiveProvided },
@@ -285,13 +335,14 @@ export class EmployeesService {
         },
         tx,
       );
-      return created.id;
-    }).then((id) => this.get(auth, id));
+      return employeeId;
+    });
+    return this.get(auth, id);
   }
 
   async update(auth: AuthContext, id: string, input: EmployeeUpdateInput, meta: RequestMeta) {
     const sensitiveProvided = this.providedSensitive(input);
-    await this.prisma.$transaction(async (tx) => {
+    await this.db.transaction(async (tx) => {
       const { row: before, ctx } = await this.loadVisible(auth, id, tx);
       this.access.assert(auth, "employee:update", ctx);
       if (sensitiveProvided.length) this.access.assert(auth, "employee:read_sensitive", ctx);
@@ -316,9 +367,12 @@ export class EmployeesService {
         probationEndDate: input.probationEndDate ? toDate(input.probationEndDate) : null,
         confirmationDate: input.confirmationDate ? toDate(input.confirmationDate) : null,
       };
-      const after = await tx.employee.update({ where: { id }, data: { ...plainData, ...this.seal(id, input) } });
+      const after = await this.db.employee.update({ where: { id }, data: { ...plainData, ...this.seal(id, input) }, tx });
 
-      const fmt = (r: Record<string, unknown>) => Object.fromEntries(Object.keys(plainData).map((k) => [k, r[k] instanceof Date ? (r[k] as Date).toISOString().slice(0, 10) : (r[k] ?? null)]));
+      const fmt = (row: object) => {
+        const r = row as Record<string, unknown>;
+        return Object.fromEntries(Object.keys(plainData).map((k) => [k, r[k] instanceof Date ? (r[k] as Date).toISOString().slice(0, 10) : (r[k] ?? null)]));
+      };
       await this.audit.record(
         { action: "employee.update", entityType: "Employee", entityId: id, actor: auth, changes: { ...diff(fmt(before), fmt(after)), ...(sensitiveProvided.length ? { sensitiveFieldsChanged: sensitiveProvided } : {}) }, meta },
         tx,
@@ -329,7 +383,7 @@ export class EmployeesService {
 
   /** Changes centre, department, post, manager or type from a date, keeping the previous terms as history. */
   async transfer(auth: AuthContext, id: string, input: EmployeeTransferInput, meta: RequestMeta) {
-    await this.prisma.$transaction(async (tx) => {
+    await this.db.transaction(async (tx) => {
       const { row, ctx } = await this.loadVisible(auth, id, tx);
       this.access.assert(auth, "employee:update", ctx);
       if (row.status === "ARCHIVED" || row.status === "EXITED") throw AppError.conflict("EMPLOYEE_INACTIVE", "Archived employees cannot be changed");
@@ -341,8 +395,8 @@ export class EmployeesService {
       const centre = await this.validateTerms(tx, auth, input, id);
       this.access.assert(auth, "employee:update", { centreId: centre.id, legalEntityId: centre.legalEntityId, ownerEmployeeId: id, managerChainIds: ctx.managerChainIds });
 
-      await tx.employment.update({ where: { id: current.id }, data: { effectiveTo: dayBefore(input.effectiveFrom) } });
-      const created = await tx.employment.create({
+      await this.db.employment.update({ where: { id: current.id }, data: { effectiveTo: dayBefore(input.effectiveFrom) }, tx });
+      const created = await this.db.employment.create({
         data: {
           employeeId: id,
           legalEntityId: centre.legalEntityId,
@@ -354,6 +408,7 @@ export class EmployeesService {
           effectiveFrom: toDate(input.effectiveFrom),
           changeReason: input.reason ?? "CHANGE",
         },
+        tx,
       });
       await this.audit.record(
         {
@@ -377,21 +432,24 @@ export class EmployeesService {
 
   async setStatus(auth: AuthContext, id: string, status: "ACTIVE" | "ARCHIVED", meta: RequestMeta) {
     let revokeUserId: string | null = null;
-    await this.prisma.$transaction(async (tx) => {
+    await this.db.transaction(async (tx) => {
+      revokeUserId = null;
       const { row, ctx } = await this.loadVisible(auth, id, tx);
       this.access.assert(auth, "employee:archive", ctx);
       if (row.status === status) return;
       if (status === "ARCHIVED") {
-        const reports = await tx.employment.count({ where: { reportingManagerId: id, effectiveTo: null, employee: { status: "ACTIVE", deletedAt: null } } });
+        const reporterIds = await this.db.employment.distinct("employeeId", { reportingManagerId: id, effectiveTo: null }, tx);
+        const reports = reporterIds.length ? await this.db.employee.count({ where: { id: { $in: reporterIds }, status: "ACTIVE", deletedAt: null }, tx }) : 0;
         if (reports > 0) throw AppError.conflict("HAS_ACTIVE_REPORTS", `${reports} active employee(s) report to this person. Reassign them first.`, { reports });
         if (row.user) {
-          const admin = await tx.userRoleAssignment.count({ where: { userId: row.user.id, scopeType: "ORGANIZATION", role: { key: "SUPER_ADMIN" } } });
+          const superRole = await this.db.role.findFirst({ where: { organizationId: auth.organizationId, key: "SUPER_ADMIN" }, tx });
+          const admin = superRole ? await this.db.userRoleAssignment.count({ where: { userId: row.user.id, roleId: superRole.id, scopeType: "ORGANIZATION" }, tx }) : 0;
           if (admin > 0) throw AppError.conflict("LINKED_ADMIN", "This person is a Super Admin. Remove that access first.");
-          await tx.user.update({ where: { id: row.user.id }, data: { status: "DISABLED" } });
+          await this.db.user.update({ where: { id: row.user.id }, data: { status: "DISABLED" }, tx });
           revokeUserId = row.user.id;
         }
       }
-      await tx.employee.update({ where: { id }, data: { status } });
+      await this.db.employee.update({ where: { id }, data: { status }, tx });
       await this.audit.record({ action: status === "ARCHIVED" ? "employee.archive" : "employee.restore", entityType: "Employee", entityId: id, actor: auth, changes: { from: row.status, to: status, loginDisabled: !!revokeUserId }, meta }, tx);
     });
     if (revokeUserId) await this.sessions.revokeAllForUser(revokeUserId, "EMPLOYEE_ARCHIVED");
@@ -406,7 +464,7 @@ export class EmployeesService {
     if (row.status !== "ACTIVE") throw AppError.conflict("EMPLOYEE_INACTIVE", "Only active employees can get a sign-in account");
     const email = row.workEmail ?? row.personalEmail;
     if (!email) throw AppError.badRequest("EMAIL_REQUIRED", "Add a work or personal email to this employee first");
-    const role = await this.prisma.role.findUnique({ where: { organizationId_key: { organizationId: auth.organizationId, key: "EMPLOYEE" } } });
+    const role = await this.db.role.findFirst({ where: { organizationId: auth.organizationId, key: "EMPLOYEE" } });
     if (!role) throw AppError.conflict("ROLE_MISSING", "The Employee role does not exist");
     return this.users.create(
       auth,

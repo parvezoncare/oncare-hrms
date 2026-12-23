@@ -6,7 +6,7 @@ import { AppError } from "../common/app-error";
 import type { AuthContext, RequestMeta } from "../common/auth-context";
 import { ENV, type Env } from "../config/env";
 import { randomSecret, sha256Hex } from "../crypto/tokens";
-import { PRISMA, type Db } from "../infra/infra.module";
+import { DB, type Db } from "../infra/infra.module";
 import { AuditService } from "../audit/audit.service";
 import { REFRESH_GRACE_MS } from "./auth.constants";
 import { TokenService } from "./token.service";
@@ -21,7 +21,7 @@ export interface IssuedTokens {
 @Injectable()
 export class SessionService {
   constructor(
-    @Inject(PRISMA) private readonly prisma: Db,
+    @Inject(DB) private readonly db: Db,
     @Inject(ENV) private readonly env: Env,
     private readonly tokens: TokenService,
     private readonly audit: AuditService,
@@ -34,7 +34,7 @@ export class SessionService {
   async create(userId: string, clientType: ClientType, meta: RequestMeta): Promise<IssuedTokens> {
     const secret = randomSecret();
     const expiresAt = new Date(Date.now() + this.lifetimeMs(clientType));
-    const session = await this.prisma.session.create({
+    const session = await this.db.session.create({
       data: {
         userId,
         clientType,
@@ -62,13 +62,13 @@ export class SessionService {
     const secret = dot > 0 ? presented.slice(dot + 1) : "";
     if (!/^[0-9a-f-]{36}$/i.test(sid) || !secret) throw AppError.unauthorized("INVALID_REFRESH_TOKEN", "Please sign in again");
 
-    const session = await this.prisma.session.findUnique({ where: { id: sid }, include: { user: true } });
+    const session = await this.db.session.findById(sid);
     const now = new Date();
     if (!session || session.revokedAt || session.expiresAt <= now) {
       throw AppError.unauthorized("INVALID_REFRESH_TOKEN", "Please sign in again");
     }
-    const u = session.user;
-    if (u.deletedAt || u.status !== "ACTIVE" || (u.lockedUntil && u.lockedUntil > now)) {
+    const u = await this.db.user.findById(session.userId);
+    if (!u || u.deletedAt || u.status !== "ACTIVE" || (u.lockedUntil && u.lockedUntil > now)) {
       throw AppError.unauthorized("INVALID_REFRESH_TOKEN", "Please sign in again");
     }
 
@@ -91,7 +91,7 @@ export class SessionService {
 
     const next = randomSecret();
     // Compare-and-swap so two concurrent refreshes cannot both succeed with the same secret.
-    const swapped = await this.prisma.session.updateMany({
+    const swapped = await this.db.session.updateMany({
       where: { id: session.id, refreshHash: hash, revokedAt: null },
       data: {
         refreshHash: sha256Hex(next),
@@ -115,50 +115,44 @@ export class SessionService {
   }
 
   async revoke(sessionId: string, reason: string): Promise<void> {
-    await this.prisma.session.updateMany({ where: { id: sessionId, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: reason } });
+    await this.db.session.updateMany({ where: { id: sessionId, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: reason } });
   }
 
   /** Revokes every active session of a user, optionally keeping one (the caller's own). */
   async revokeAllForUser(userId: string, reason: string, exceptSessionId?: string): Promise<number> {
-    const r = await this.prisma.session.updateMany({
-      where: { userId, revokedAt: null, ...(exceptSessionId ? { id: { not: exceptSessionId } } : {}) },
+    const r = await this.db.session.updateMany({
+      where: { userId, revokedAt: null, ...(exceptSessionId ? { id: { $ne: exceptSessionId } } : {}) },
       data: { revokedAt: new Date(), revokedReason: reason },
     });
     return r.count;
   }
 
-  listActive(userId: string) {
-    return this.prisma.session.findMany({
-      where: { userId, revokedAt: null, expiresAt: { gt: new Date() } },
-      orderBy: { lastUsedAt: "desc" },
-      select: { id: true, clientType: true, userAgent: true, ipAddress: true, createdAt: true, lastUsedAt: true, expiresAt: true },
-    });
+  async listActive(userId: string) {
+    const rows = await this.db.session.findMany({ where: { userId, revokedAt: null, expiresAt: { $gt: new Date() } }, orderBy: { lastUsedAt: "desc" } });
+    return rows.map((s) => ({ id: s.id, clientType: s.clientType, userAgent: s.userAgent, ipAddress: s.ipAddress, createdAt: s.createdAt, lastUsedAt: s.lastUsedAt, expiresAt: s.expiresAt }));
   }
 
   /** Builds the request-scoped AuthContext from a session id, or null if the session is not usable. */
   async loadContext(userId: string, sessionId: string): Promise<Omit<AuthContext, "viaCookie"> | null> {
-    const session = await this.prisma.session.findUnique({
-      where: { id: sessionId },
-      include: {
-        user: {
-          include: {
-            grants: { include: { role: { include: { permissions: { include: { permission: true } } } } } },
-          },
-        },
-      },
-    });
+    const session = await this.db.session.findById(sessionId);
     const now = new Date();
     if (!session || session.userId !== userId || session.revokedAt || session.expiresAt <= now) return null;
-    const u = session.user;
-    if (u.deletedAt || u.status !== "ACTIVE" || (u.lockedUntil && u.lockedUntil > now)) return null;
-
-    const grants: Grant[] = u.grants.map((g) => ({
-      roleKey: g.role.key,
-      permissions: new Set(g.role.permissions.map((rp) => rp.permission.code)),
-      scopeType: g.scopeType as ScopeType,
-      legalEntityId: g.legalEntityId,
-      centreId: g.centreId,
-    }));
+    const u = await this.db.user.findById(session.userId);
+    if (!u || u.deletedAt || u.status !== "ACTIVE" || (u.lockedUntil && u.lockedUntil > now)) return null;
+    const assignments = await this.db.userRoleAssignment.findMany({ where: { userId: u.id } });
+    const roles = assignments.length ? await this.db.role.findMany({ where: { id: { $in: [...new Set(assignments.map((g) => g.roleId))] } } }) : [];
+    const roleById = new Map(roles.map((r) => [r.id, r]));
+    const grants: Grant[] = assignments.flatMap((g) => {
+      const role = roleById.get(g.roleId);
+      if (!role) return [];
+      return [{
+        roleKey: role.key,
+        permissions: new Set(role.permissions),
+        scopeType: g.scopeType as ScopeType,
+        legalEntityId: g.legalEntityId,
+        centreId: g.centreId,
+      }];
+    });
     return {
       userId: u.id,
       organizationId: u.organizationId,

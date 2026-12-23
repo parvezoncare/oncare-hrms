@@ -1,34 +1,33 @@
 import { Global, Inject, Injectable, Module, OnApplicationShutdown } from "@nestjs/common";
-import { createPrismaClient, type PrismaClient } from "@peopleos/database";
+import { Database, type Tx } from "@peopleos/database";
 import { ENV, loadEnv, type Env } from "../config/env";
 import { FieldEncryption } from "../crypto/field-encryption";
 
-export const PRISMA = Symbol("PRISMA");
-export type Db = PrismaClient;
-/** Transaction client handed to callbacks of `prisma.$transaction`. */
-export type Tx = Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0];
+export const DB = Symbol("DB");
+export type Db = Database;
+export type { Tx };
 
 @Injectable()
-class PrismaLifecycle implements OnApplicationShutdown {
-  constructor(@Inject(PRISMA) private readonly prisma: PrismaClient) {}
+class DatabaseLifecycle implements OnApplicationShutdown {
+  constructor(@Inject(DB) private readonly db: Database) {}
   async onApplicationShutdown(): Promise<void> {
-    await this.prisma.$disconnect();
+    await this.db.disconnect();
   }
 }
 
-/** Process-wide singletons: validated environment, database client, field encryption. */
+/** Process-wide singletons: validated environment, database connection, field encryption. */
 @Global()
 @Module({
   providers: [
     { provide: ENV, useFactory: (): Env => loadEnv() },
     {
-      provide: PRISMA,
+      provide: DB,
       inject: [ENV],
-      useFactory: (env: Env) => createPrismaClient({ connectionString: env.DATABASE_URL }),
+      useFactory: (env: Env) => new Database({ uri: env.MONGODB_URI }).connect(),
     },
     { provide: FieldEncryption, inject: [ENV], useFactory: (env: Env) => new FieldEncryption(env.FIELD_ENCRYPTION_KEY) },
-    PrismaLifecycle,
+    DatabaseLifecycle,
   ],
-  exports: [ENV, PRISMA, FieldEncryption],
+  exports: [ENV, DB, FieldEncryption],
 })
 export class InfraModule {}

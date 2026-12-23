@@ -1,0 +1,347 @@
+import { Schema, type SchemaDefinitionProperty } from "mongoose";
+import { uuidv7 } from "./uuid";
+
+/** Ids are UUID strings (v7) so every API, URL and client contract stays identical to before. */
+const id = { type: String, default: uuidv7 } as const;
+const ref = (required = true): SchemaDefinitionProperty => ({ type: String, required, ...(required ? {} : { default: null }) });
+/** Optional value that is stored as an explicit null when absent. */
+const nullable = (type: unknown, extra: Record<string, unknown> = {}): SchemaDefinitionProperty => ({ type, default: null, ...extra }) as SchemaDefinitionProperty;
+const oneOf = (values: readonly string[]) => ({ type: String, enum: values });
+
+const stamped = { timestamps: true, versionKey: false, minimize: false } as const;
+const created = { timestamps: { createdAt: true, updatedAt: false }, versionKey: false, minimize: false } as const;
+
+export const USER_STATUS = ["ACTIVE", "DISABLED", "LOCKED"] as const;
+export const CLIENT_TYPE = ["WEB", "MOBILE"] as const;
+export const SCOPE_TYPE = ["ORGANIZATION", "LEGAL_ENTITY", "CENTRE", "TEAM", "SELF"] as const;
+export const LOGIN_FAILURE = ["UNKNOWN_USER", "BAD_PASSWORD", "ACCOUNT_LOCKED", "ACCOUNT_DISABLED", "BAD_MFA_CODE"] as const;
+export const EMPLOYEE_STATUS = ["PRE_JOINING", "ACTIVE", "ON_NOTICE", "EXITED", "ARCHIVED"] as const;
+export const EMPLOYMENT_TYPE = ["FULL_TIME", "PART_TIME", "CONTRACT", "INTERN", "CONSULTANT"] as const;
+export const GENDER = ["MALE", "FEMALE", "OTHER"] as const;
+export const MARITAL_STATUS = ["SINGLE", "MARRIED", "DIVORCED", "WIDOWED"] as const;
+export const CENTRE_TYPE = ["HEAD_OFFICE", "HOSPITAL", "OTHER"] as const;
+
+const str = (extra: Record<string, unknown> = {}) => ({ type: String, required: true, ...extra });
+
+export const organizationSchema = new Schema(
+  {
+    _id: id,
+    name: str(),
+    legalName: nullable(String),
+    timezone: { type: String, default: "Asia/Kolkata" },
+    fiscalYearStartMonth: { type: Number, default: 4 },
+    brandColor: { type: String, default: "#7126D9" },
+    employeeCodePrefix: { type: String, default: "ONC-" },
+    employeeCodePadding: { type: Number, default: 3 },
+    employeeCodeNext: { type: Number, default: 1 },
+  },
+  stamped,
+);
+
+export const legalEntitySchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    code: str(),
+    name: str(),
+    legalName: str(),
+    pan: nullable(String),
+    tan: nullable(String),
+    gstin: nullable(String),
+    cin: nullable(String),
+    addressLine1: nullable(String),
+    addressLine2: nullable(String),
+    city: nullable(String),
+    state: nullable(String),
+    postalCode: nullable(String),
+    isActive: { type: Boolean, default: true },
+    deletedAt: nullable(Date),
+  },
+  stamped,
+);
+legalEntitySchema.index({ organizationId: 1, code: 1 }, { unique: true });
+legalEntitySchema.index({ organizationId: 1, isActive: 1 });
+
+export const centreSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    legalEntityId: ref(),
+    code: str(),
+    name: str(),
+    type: { ...oneOf(CENTRE_TYPE), default: "HOSPITAL" },
+    addressLine1: nullable(String),
+    addressLine2: nullable(String),
+    city: nullable(String),
+    state: nullable(String),
+    postalCode: nullable(String),
+    timezone: { type: String, default: "Asia/Kolkata" },
+    isActive: { type: Boolean, default: true },
+    deletedAt: nullable(Date),
+  },
+  stamped,
+);
+centreSchema.index({ organizationId: 1, code: 1 }, { unique: true });
+centreSchema.index({ legalEntityId: 1 });
+centreSchema.index({ organizationId: 1, isActive: 1 });
+
+export const departmentSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    centreId: ref(),
+    parentId: ref(false),
+    code: str(),
+    name: str(),
+    isActive: { type: Boolean, default: true },
+    deletedAt: nullable(Date),
+  },
+  stamped,
+);
+departmentSchema.index({ centreId: 1, code: 1 }, { unique: true });
+departmentSchema.index({ parentId: 1 });
+departmentSchema.index({ organizationId: 1, isActive: 1 });
+
+export const designationSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    departmentId: ref(),
+    centreId: ref(),
+    code: str(),
+    name: str(),
+    level: { type: Number, default: 0 },
+    isActive: { type: Boolean, default: true },
+    deletedAt: nullable(Date),
+  },
+  stamped,
+);
+designationSchema.index({ departmentId: 1, code: 1 }, { unique: true });
+designationSchema.index({ centreId: 1 });
+designationSchema.index({ organizationId: 1, isActive: 1 });
+
+export const userSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    email: str({ lowercase: true, trim: true }),
+    displayName: str(),
+    passwordHash: str(),
+    mustChangePassword: { type: Boolean, default: true },
+    passwordChangedAt: nullable(Date),
+    status: { ...oneOf(USER_STATUS), default: "ACTIVE" },
+    employeeId: ref(false),
+    mfaEnabled: { type: Boolean, default: false },
+    mfaSecretEnc: nullable(String),
+    mfaLastStep: nullable(Number),
+    failedLoginCount: { type: Number, default: 0 },
+    lockedUntil: nullable(Date),
+    lastLoginAt: nullable(Date),
+    deletedAt: nullable(Date),
+  },
+  stamped,
+);
+userSchema.index({ email: 1 }, { unique: true });
+userSchema.index({ employeeId: 1 }, { unique: true, partialFilterExpression: { employeeId: { $type: "string" } } });
+userSchema.index({ organizationId: 1, status: 1 });
+
+export const roleSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    key: str(),
+    name: str(),
+    description: nullable(String),
+    isSystem: { type: Boolean, default: false },
+    permissions: { type: [String], default: [] },
+  },
+  stamped,
+);
+roleSchema.index({ organizationId: 1, key: 1 }, { unique: true });
+
+export const userRoleAssignmentSchema = new Schema(
+  {
+    _id: id,
+    userId: ref(),
+    roleId: ref(),
+    scopeType: { ...oneOf(SCOPE_TYPE), required: true },
+    scopeKey: str(),
+    legalEntityId: ref(false),
+    centreId: ref(false),
+    createdById: ref(false),
+  },
+  created,
+);
+userRoleAssignmentSchema.index({ userId: 1, roleId: 1, scopeKey: 1 }, { unique: true });
+userRoleAssignmentSchema.index({ roleId: 1 });
+userRoleAssignmentSchema.index({ centreId: 1 });
+// Scope identifiers must match the scope type.
+userRoleAssignmentSchema.pre("validate", function () {
+  const g = this as unknown as { scopeType: string; centreId: string | null; legalEntityId: string | null };
+  const ok =
+    (g.scopeType === "CENTRE" && g.centreId && !g.legalEntityId) ||
+    (g.scopeType === "LEGAL_ENTITY" && g.legalEntityId && !g.centreId) ||
+    (["ORGANIZATION", "TEAM", "SELF"].includes(g.scopeType) && !g.centreId && !g.legalEntityId);
+  if (!ok) throw new Error("Role assignment scope identifiers do not match the scope type");
+});
+
+export const sessionSchema = new Schema(
+  {
+    _id: id,
+    userId: ref(),
+    clientType: { ...oneOf(CLIENT_TYPE), required: true },
+    refreshHash: str(),
+    previousRefreshHash: nullable(String),
+    rotatedAt: nullable(Date),
+    userAgent: nullable(String),
+    ipAddress: nullable(String),
+    lastUsedAt: { type: Date, default: Date.now },
+    expiresAt: { type: Date, required: true },
+    revokedAt: nullable(Date),
+    revokedReason: nullable(String),
+  },
+  created,
+);
+sessionSchema.index({ userId: 1, revokedAt: 1 });
+sessionSchema.index({ expiresAt: 1 });
+
+export const loginHistorySchema = new Schema(
+  {
+    _id: id,
+    userId: ref(false),
+    emailAttempted: str(),
+    success: { type: Boolean, required: true },
+    failureReason: { ...oneOf(LOGIN_FAILURE), default: null },
+    ipAddress: nullable(String),
+    userAgent: nullable(String),
+  },
+  created,
+);
+loginHistorySchema.index({ userId: 1, createdAt: -1 });
+loginHistorySchema.index({ emailAttempted: 1, createdAt: -1 });
+loginHistorySchema.index({ ipAddress: 1, createdAt: -1 });
+
+export const passwordResetTokenSchema = new Schema(
+  {
+    _id: id,
+    userId: ref(),
+    tokenHash: str(),
+    purpose: str(),
+    expiresAt: { type: Date, required: true },
+    usedAt: nullable(Date),
+  },
+  created,
+);
+passwordResetTokenSchema.index({ tokenHash: 1 }, { unique: true });
+passwordResetTokenSchema.index({ userId: 1, usedAt: 1 });
+
+const unique = (field: string) => ({ unique: true, partialFilterExpression: { [field]: { $type: "string" } } });
+
+export const employeeSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    employeeCode: str(),
+    firstName: str(),
+    lastName: str(),
+    gender: { ...oneOf(GENDER), required: true },
+    dateOfBirth: { type: Date, required: true },
+    maritalStatus: { ...oneOf(MARITAL_STATUS), default: null },
+    bloodGroup: nullable(String),
+    nationality: { type: String, default: "Indian" },
+    mobile: str(),
+    alternateMobile: nullable(String),
+    workEmail: nullable(String),
+    personalEmail: nullable(String),
+    currentAddress: nullable(String),
+    permanentAddress: nullable(String),
+    emergencyContactName: nullable(String),
+    emergencyContactRelation: nullable(String),
+    emergencyContactPhone: nullable(String),
+    status: { ...oneOf(EMPLOYEE_STATUS), default: "ACTIVE" },
+    dateOfJoining: { type: Date, required: true },
+    probationEndDate: nullable(Date),
+    confirmationDate: nullable(Date),
+    panEnc: nullable(String),
+    panLast4: nullable(String),
+    panHash: nullable(String),
+    aadhaarEnc: nullable(String),
+    aadhaarLast4: nullable(String),
+    aadhaarHash: nullable(String),
+    uan: nullable(String),
+    esiNumber: nullable(String),
+    bankName: nullable(String),
+    bankAccountHolder: nullable(String),
+    bankAccountEnc: nullable(String),
+    bankAccountLast4: nullable(String),
+    bankIfsc: nullable(String),
+    deletedAt: nullable(Date),
+  },
+  stamped,
+);
+employeeSchema.index({ organizationId: 1, employeeCode: 1 }, { unique: true });
+employeeSchema.index({ organizationId: 1, workEmail: 1 }, unique("workEmail"));
+employeeSchema.index({ organizationId: 1, panHash: 1 }, unique("panHash"));
+employeeSchema.index({ organizationId: 1, aadhaarHash: 1 }, unique("aadhaarHash"));
+employeeSchema.index({ organizationId: 1, status: 1 });
+employeeSchema.index({ organizationId: 1, mobile: 1 });
+employeeSchema.index({ lastName: 1, firstName: 1 });
+
+export const employmentSchema = new Schema(
+  {
+    _id: id,
+    employeeId: ref(),
+    legalEntityId: ref(),
+    centreId: ref(),
+    departmentId: ref(),
+    designationId: ref(),
+    reportingManagerId: ref(false),
+    employmentType: { ...oneOf(EMPLOYMENT_TYPE), default: "FULL_TIME" },
+    effectiveFrom: { type: Date, required: true },
+    effectiveTo: nullable(Date),
+    changeReason: nullable(String),
+  },
+  created,
+);
+employmentSchema.index({ employeeId: 1, effectiveFrom: -1 });
+employmentSchema.index({ centreId: 1 });
+employmentSchema.index({ legalEntityId: 1 });
+employmentSchema.index({ departmentId: 1 });
+employmentSchema.index({ reportingManagerId: 1 });
+// At most one current (effectiveTo = null) row per employee.
+employmentSchema.index({ employeeId: 1 }, { unique: true, partialFilterExpression: { effectiveTo: { $type: "null" } } });
+employmentSchema.pre("validate", function () {
+  const e = this as unknown as { effectiveFrom: Date; effectiveTo: Date | null; reportingManagerId: string | null; employeeId: string };
+  if (e.effectiveTo && e.effectiveTo < e.effectiveFrom) throw new Error("Employment period cannot end before it starts");
+  if (e.reportingManagerId && e.reportingManagerId === e.employeeId) throw new Error("An employee cannot report to themself");
+});
+
+export const auditLogSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(false),
+    actorUserId: ref(false),
+    actorEmail: nullable(String),
+    action: str(),
+    entityType: str(),
+    entityId: nullable(String),
+    changes: { type: Schema.Types.Mixed, default: null },
+    ipAddress: nullable(String),
+    userAgent: nullable(String),
+    requestId: nullable(String),
+  },
+  created,
+);
+auditLogSchema.index({ createdAt: -1 });
+auditLogSchema.index({ entityType: 1, entityId: 1 });
+auditLogSchema.index({ actorUserId: 1, createdAt: -1 });
+auditLogSchema.index({ action: 1, createdAt: -1 });
+// Append-only: any update or delete through the application layer is rejected. Production database
+// users must additionally be granted insert/find only on this collection (docs/SECURITY.md).
+const immutable = () => {
+  throw new Error("AuditLog is append-only (update and delete are not permitted)");
+};
+auditLogSchema.pre(["updateOne", "updateMany", "findOneAndUpdate", "findOneAndReplace", "replaceOne", "deleteOne", "deleteMany", "findOneAndDelete"], immutable);
+auditLogSchema.pre("save", function () {
+  if (!this.isNew) immutable();
+});

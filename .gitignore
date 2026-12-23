@@ -13,8 +13,9 @@ test-results/
 .env.*
 !.env.example
 
-# Generated Prisma client
-packages/database/src/generated/
+# (no generated database client: MongoDB schemas are plain TypeScript)
++
+
 
 # Local data
 *.log
