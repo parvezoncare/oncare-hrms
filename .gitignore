@@ -21,4 +21,5 @@ test-results/
 *.log
 .DS_Store
 uploads/
+storage/
 email-previews/

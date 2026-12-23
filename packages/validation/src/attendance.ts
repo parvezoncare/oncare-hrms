@@ -13,6 +13,12 @@ export const punchSchema = z.object({
   /** Reported accuracy of the position, in metres. */
   accuracy: z.number().min(0).max(100_000).nullish(),
   source: z.enum(["WEB", "MOBILE"]).default("WEB"),
+  /** A small JPEG as a data URL, for centres that require a selfie with each punch. */
+  selfie: z
+    .string()
+    .regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/, "The selfie must be a JPEG image")
+    .max(450_000, "The selfie is too large")
+    .nullish(),
 });
 export type PunchInput = z.infer<typeof punchSchema>;
 
@@ -42,3 +48,17 @@ export const manualDaySchema = z
 export type ManualDayInput = z.infer<typeof manualDaySchema>;
 
 export const dateParamSchema = isoDateSchema;
+
+export const holidayInputSchema = z.object({
+  date: isoDateSchema,
+  name: requiredText(100),
+  type: z.enum(["PUBLIC", "OPTIONAL"]).default("PUBLIC"),
+  /** Centres this holiday applies to. Empty means every centre. */
+  centreIds: z.array(idSchema).max(50).default([]),
+});
+export type HolidayInput = z.infer<typeof holidayInputSchema>;
+
+export const holidayQuerySchema = z.object({
+  year: z.coerce.number().int().min(2000).max(2100).optional(),
+  centreId: idSchema.optional(),
+});

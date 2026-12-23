@@ -34,6 +34,16 @@ export class Database {
   readonly auditLog: Repo<T.AuditLogRow>;
   readonly attendanceEvent: Repo<T.AttendanceEventRow>;
   readonly attendanceDay: Repo<T.AttendanceDayRow>;
+  readonly holiday: Repo<T.HolidayRow>;
+  readonly leaveType: Repo<T.LeaveTypeRow>;
+  readonly leaveLedger: Repo<T.LeaveLedgerRow>;
+  readonly leaveRequest: Repo<T.LeaveRequestRow>;
+  readonly regularization: Repo<T.RegularizationRow>;
+  readonly shift: Repo<T.ShiftRow>;
+  readonly rosterEntry: Repo<T.RosterEntryRow>;
+  readonly documentType: Repo<T.DocumentTypeRow>;
+  readonly employeeDocument: Repo<T.EmployeeDocumentRow>;
+  readonly customField: Repo<T.CustomFieldRow>;
 
   private readonly repos: Repo<{ id: string }>[];
 
@@ -56,9 +66,19 @@ export class Database {
     this.auditLog = r("AuditLog", s.auditLogSchema);
     this.attendanceEvent = r("AttendanceEvent", s.attendanceEventSchema);
     this.attendanceDay = r("AttendanceDay", s.attendanceDaySchema);
+    this.holiday = r("Holiday", s.holidaySchema);
+    this.leaveType = r("LeaveType", s.leaveTypeSchema);
+    this.leaveLedger = r("LeaveLedger", s.leaveLedgerSchema);
+    this.leaveRequest = r("LeaveRequest", s.leaveRequestSchema);
+    this.regularization = r("Regularization", s.regularizationSchema);
+    this.shift = r("Shift", s.shiftSchema);
+    this.rosterEntry = r("RosterEntry", s.rosterEntrySchema);
+    this.documentType = r("DocumentType", s.documentTypeSchema);
+    this.employeeDocument = r("EmployeeDocument", s.employeeDocumentSchema);
+    this.customField = r("CustomField", s.customFieldSchema);
     this.repos = [
       this.organization, this.legalEntity, this.centre, this.department, this.designation, this.user, this.role,
-      this.userRoleAssignment, this.session, this.loginHistory, this.passwordResetToken, this.employee, this.employment, this.auditLog, this.attendanceEvent, this.attendanceDay,
+      this.userRoleAssignment, this.session, this.loginHistory, this.passwordResetToken, this.employee, this.employment, this.auditLog, this.attendanceEvent, this.attendanceDay, this.holiday, this.leaveType, this.leaveLedger, this.leaveRequest, this.regularization, this.shift, this.rosterEntry, this.documentType, this.employeeDocument, this.customField,
     ] as Repo<{ id: string }>[];
   }
 

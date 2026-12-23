@@ -1,5 +1,7 @@
 import { ensureSystemRoles, type Database } from "@peopleos/database";
 import { hashPassword } from "../crypto/password";
+import { ensureDefaultDocumentTypes } from "../documents/default-document-types";
+import { ensureDefaultLeaveTypes } from "../leave/default-leave-types";
 import { ensureCompanyEntity } from "../org/company";
 
 export interface BootstrapInput {
@@ -26,6 +28,8 @@ export async function bootstrapOrganization(db: Database, input: BootstrapInput)
   org ??= await db.organization.create({ data: { name: input.organizationName } });
   await ensureSystemRoles(db, org.id);
   await ensureCompanyEntity(db, org.id);
+  await ensureDefaultLeaveTypes(db, org.id);
+  await ensureDefaultDocumentTypes(db, org.id);
 
   const email = input.adminEmail.trim().toLowerCase();
   let createdAdmin = false;

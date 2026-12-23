@@ -1,4 +1,5 @@
 import { ensureSystemRoles } from "@peopleos/database";
+import { istDateKey } from "@peopleos/business-rules";
 import { bearer, createStructure, createTestContext, createUser, employeeFixture, login, loginAdmin, type TestContext } from "./helpers";
 
 let ctx: TestContext;
@@ -126,6 +127,77 @@ describe("punching", () => {
   });
 });
 
+/** A small valid-looking JPEG: the signature bytes followed by filler. */
+const fakeJpeg = () => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(2000, 7)]);
+const asDataUrl = (b: Buffer) => `data:image/jpeg;base64,${b.toString("base64")}`;
+
+describe("selfie with the punch", () => {
+  it("is required where the centre says so, validated, stored privately and shown only to people who may see it", async () => {
+    await ctx.db.centre.update({ where: { id: s.c2.id }, data: { requireSelfie: true } });
+    try {
+      const p = await person("c2");
+      const missing = await punch(p.token, {});
+      expect(missing.status).toBe(422);
+      expect(missing.body.error.code).toBe("SELFIE_REQUIRED");
+      expect((await punch(p.token, { selfie: asDataUrl(Buffer.from([0xff, 0xd8, 0xff, 0x00])) })).body.error.code).toBe("SELFIE_INVALID");
+      expect((await punch(p.token, { selfie: asDataUrl(Buffer.concat([Buffer.from("not a jpeg"), Buffer.alloc(2000)])) })).body.error.code).toBe("SELFIE_INVALID");
+      expect(await ctx.db.attendanceEvent.count({ where: { employeeId: p.employeeId } })).toBe(0);
+
+      const bytes = fakeJpeg();
+      const ok = await punch(p.token, { selfie: asDataUrl(bytes) });
+      expect(ok.status).toBe(200);
+      expect(ok.body.events[0].hasSelfie).toBe(true);
+      expect(ok.body.centre.requireSelfie).toBe(true);
+      const eventId = ok.body.events[0].id;
+      const stored = await ctx.db.attendanceEvent.findByIdOrThrow(eventId);
+      expect(stored.selfieKey).toMatch(/^selfies\/\d{4}\/[0-9a-f-]{36}\.jpg$/);
+
+      const own = await ctx.http().get(api(`/attendance/events/${eventId}/selfie`)).set(bearer(p.token));
+      expect(own.status).toBe(200);
+      expect(own.headers["content-type"]).toContain("image/jpeg");
+      expect(Buffer.compare(own.body, bytes)).toBe(0);
+      expect((await ctx.http().get(api(`/attendance/events/${eventId}/selfie`)).set(bearer(admin))).status).toBe(200);
+      const colleague = await person("c2");
+      expect((await ctx.http().get(api(`/attendance/events/${eventId}/selfie`)).set(bearer(colleague.token))).status).toBe(404);
+      expect((await ctx.http().get(api(`/attendance/events/${eventId}/selfie`))).status).toBe(401);
+
+      const list = await ctx.http().get(api(`/attendance/employees/${p.employeeId}/events?date=${ok.body.date}`)).set(bearer(admin));
+      expect(list.body.items).toHaveLength(1);
+      expect(list.body.items[0]).toMatchObject({ type: "IN", hasSelfie: true });
+    } finally {
+      await ctx.db.centre.update({ where: { id: s.c2.id }, data: { requireSelfie: false } });
+    }
+  });
+
+  it("is optional elsewhere but still stored when sent", async () => {
+    const p = await person("c2");
+    const res = await punch(p.token, { selfie: asDataUrl(fakeJpeg()) });
+    expect(res.status).toBe(200);
+    expect(res.body.events[0].hasSelfie).toBe(true);
+  });
+});
+
+describe("night shifts", () => {
+  it("closes a punch-in from before midnight on the day it started, and starts fresh after a forgotten punch-out", async () => {
+    const night = await person("c2");
+    const startedAt = new Date(Date.now() - 10 * 3_600_000);
+    await ctx.db.attendanceEvent.create({ data: { organizationId: ctx.orgId, employeeId: night.employeeId, centreId: s.c2.id, date: istDateKey(startedAt), type: "IN", at: startedAt, source: "WEB" } });
+    const out = await punch(night.token, {});
+    expect(out.body.events.map((e: { type: string }) => e.type)).toEqual(["IN", "OUT"]);
+    expect(out.body.date).toBe(istDateKey(startedAt));
+    expect(out.body.nextAction).toBe("IN");
+    expect(out.body.day).toMatchObject({ open: false, workedMinutes: 600 });
+
+    const forgot = await person("c2");
+    const stale = new Date(Date.now() - 20 * 3_600_000);
+    await ctx.db.attendanceEvent.create({ data: { organizationId: ctx.orgId, employeeId: forgot.employeeId, centreId: s.c2.id, date: istDateKey(stale), type: "IN", at: stale, source: "WEB" } });
+    const fresh = await punch(forgot.token, {});
+    expect(fresh.body.nextAction).toBe("OUT");
+    expect(fresh.body.date).toBe(istDateKey(new Date()));
+    expect(fresh.body.events.map((e: { type: string }) => e.type)).toEqual(["IN"]);
+  });
+});
+
 describe("reading attendance", () => {
   it("shows a month with weekly offs, past absences and a summary", async () => {
     const p = await person("c2");
@@ -169,7 +241,8 @@ describe("reading attendance", () => {
     const past = await ctx.http().get(api("/attendance/team?date=2025-01-06&centreId=" + s.c2.id)).set(bearer(admin));
     expect(past.body.items.every((i: { status: string }) => i.status === "ABSENT")).toBe(true);
     const future = await ctx.http().get(api("/attendance/team?date=2999-01-01")).set(bearer(admin));
-    expect(future.body.error.code).toBe("DATE_IN_FUTURE");
+    expect(future.status).toBe(200);
+    expect(future.body.items.every((i: { status: string }) => i.status === "NOT_MARKED" || i.status === "WEEKLY_OFF")).toBe(true);
   });
 
   it("a centre manager sees only their centre, and a reporting manager only their team", async () => {
@@ -259,7 +332,7 @@ describe("system roles follow the permission catalog", () => {
     await collection.updateOne({ key: "EMPLOYEE", organizationId: ctx.orgId }, { $set: { permissions: ["employee:read"] }, $unset: { seededPermissions: "" } });
     await ensureSystemRoles(ctx.db, ctx.orgId);
     let role = await ctx.db.role.findFirstOrThrow({ where: { key: "EMPLOYEE" } });
-    expect(role.permissions.sort()).toEqual(["attendance:punch", "employee:read"]);
+    expect(role.permissions).toEqual(expect.arrayContaining(["attendance:punch", "employee:read", "holiday:read", "leave:apply"]));
     // The administrator removes one on purpose; a later sync must not bring it back.
     await ctx.db.role.update({ where: { id: role.id }, data: { permissions: ["employee:read"] } });
     await ensureSystemRoles(ctx.db, ctx.orgId);

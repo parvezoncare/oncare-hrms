@@ -34,3 +34,7 @@ export const booleanQuery = z
   .enum(["true", "false"])
   .transform((v) => v === "true")
   .optional();
+
+/** Values of custom fields on an employee, by key. `null` clears a value. */
+export const customFieldValuesSchema = z.record(z.string().max(40), z.union([z.string().max(1000), z.number(), z.boolean(), z.null()])).default({});
+export type CustomFieldValues = z.infer<typeof customFieldValuesSchema>;

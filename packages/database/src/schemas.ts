@@ -85,6 +85,7 @@ export const centreSchema = new Schema(
     fullDayMinutes: { type: Number, default: 480 },
     halfDayMinutes: { type: Number, default: 240 },
     weeklyOffs: { type: [Number], default: [0] },
+    requireSelfie: { type: Boolean, default: false },
     isActive: { type: Boolean, default: true },
     deletedAt: nullable(Date),
   },
@@ -269,6 +270,8 @@ export const employeeSchema = new Schema(
     emergencyContactRelation: nullable(String),
     emergencyContactPhone: nullable(String),
     status: { ...oneOf(EMPLOYEE_STATUS), default: "ACTIVE" },
+    shiftId: ref(false),
+    customFields: { type: Schema.Types.Mixed, default: {} },
     dateOfJoining: { type: Date, required: true },
     probationEndDate: nullable(Date),
     confirmationDate: nullable(Date),
@@ -375,6 +378,7 @@ export const attendanceEventSchema = new Schema(
     accuracyM: nullable(Number),
     distanceM: nullable(Number),
     withinGeofence: nullable(Boolean),
+    selfieKey: nullable(String),
     createdById: ref(false),
     note: nullable(String),
   },
@@ -410,3 +414,195 @@ export const attendanceDaySchema = new Schema(
 attendanceDaySchema.index({ employeeId: 1, date: 1 }, { unique: true });
 attendanceDaySchema.index({ centreId: 1, date: 1 });
 attendanceDaySchema.index({ organizationId: 1, date: 1 });
+
+export const holidaySchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    date: str(),
+    name: str(),
+    type: { ...oneOf(["PUBLIC", "OPTIONAL"]), default: "PUBLIC" },
+    centreIds: { type: [String], default: [] },
+  },
+  stamped,
+);
+holidaySchema.index({ organizationId: 1, date: 1, name: 1 }, { unique: true });
+holidaySchema.index({ organizationId: 1, date: 1 });
+
+const REQUEST_STATUS = ["PENDING", "APPROVED", "REJECTED", "CANCELLED"] as const;
+
+export const leaveTypeSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    code: str(),
+    name: str(),
+    description: nullable(String),
+    paid: { type: Boolean, default: true },
+    unlimited: { type: Boolean, default: false },
+    daysPerYear: { type: Number, default: 0 },
+    accrual: { ...oneOf(["YEARLY", "MONTHLY"]), default: "YEARLY" },
+    carryForwardMax: { type: Number, default: 0 },
+    allowHalfDay: { type: Boolean, default: true },
+    maxConsecutiveDays: nullable(Number),
+    gender: { ...oneOf(["MALE", "FEMALE"]), default: null },
+    isActive: { type: Boolean, default: true },
+  },
+  stamped,
+);
+leaveTypeSchema.index({ organizationId: 1, code: 1 }, { unique: true });
+
+export const leaveLedgerSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    employeeId: ref(),
+    leaveTypeId: ref(),
+    year: { type: Number, required: true },
+    kind: { ...oneOf(["GRANT", "ACCRUAL", "CARRY", "USED", "REVERSAL", "ADJUST"]), required: true },
+    days: { type: Number, required: true },
+    period: nullable(String),
+    requestId: ref(false),
+    note: nullable(String),
+    createdById: ref(false),
+  },
+  created,
+);
+leaveLedgerSchema.index({ employeeId: 1, leaveTypeId: 1, year: 1 });
+leaveLedgerSchema.index({ requestId: 1 });
+// An accrual, grant or carry-forward for a period can exist only once.
+leaveLedgerSchema.index({ employeeId: 1, leaveTypeId: 1, year: 1, kind: 1, period: 1 }, { unique: true, partialFilterExpression: { period: { $type: "string" } } });
+
+export const leaveRequestSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    employeeId: ref(),
+    centreId: ref(),
+    leaveTypeId: ref(),
+    fromDate: str(),
+    toDate: str(),
+    halfDay: { ...oneOf(["FIRST", "SECOND"]), default: null },
+    days: { type: Number, required: true },
+    reason: str(),
+    status: { ...oneOf(REQUEST_STATUS), default: "PENDING" },
+    decidedById: ref(false),
+    decidedAt: nullable(Date),
+    decisionNote: nullable(String),
+  },
+  stamped,
+);
+leaveRequestSchema.index({ employeeId: 1, fromDate: 1 });
+leaveRequestSchema.index({ organizationId: 1, status: 1, createdAt: -1 });
+leaveRequestSchema.index({ centreId: 1, status: 1 });
+
+export const regularizationSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    employeeId: ref(),
+    centreId: ref(),
+    date: str(),
+    requestedStatus: { ...oneOf(["PRESENT", "HALF_DAY"]), required: true },
+    inTime: nullable(String),
+    outTime: nullable(String),
+    reason: str(),
+    status: { ...oneOf(REQUEST_STATUS), default: "PENDING" },
+    decidedById: ref(false),
+    decidedAt: nullable(Date),
+    decisionNote: nullable(String),
+  },
+  stamped,
+);
+regularizationSchema.index({ employeeId: 1, date: 1 }, { unique: true, partialFilterExpression: { status: "PENDING" }, name: "one_pending_per_day" });
+regularizationSchema.index({ organizationId: 1, status: 1, createdAt: -1 });
+
+export const shiftSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    centreId: ref(false),
+    code: str(),
+    name: str(),
+    startTime: str(),
+    endTime: str(),
+    graceMinutes: { type: Number, default: 15 },
+    fullDayMinutes: { type: Number, default: 480 },
+    halfDayMinutes: { type: Number, default: 240 },
+    isActive: { type: Boolean, default: true },
+  },
+  stamped,
+);
+shiftSchema.index({ organizationId: 1, code: 1 }, { unique: true });
+
+export const rosterEntrySchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    employeeId: ref(),
+    date: str(),
+    shiftId: ref(false),
+    note: nullable(String),
+    createdById: ref(false),
+  },
+  stamped,
+);
+rosterEntrySchema.index({ employeeId: 1, date: 1 }, { unique: true });
+rosterEntrySchema.index({ organizationId: 1, date: 1 });
+
+export const documentTypeSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    code: str(),
+    name: str(),
+    required: { type: Boolean, default: false },
+    hasExpiry: { type: Boolean, default: false },
+    isActive: { type: Boolean, default: true },
+  },
+  stamped,
+);
+documentTypeSchema.index({ organizationId: 1, code: 1 }, { unique: true });
+
+export const employeeDocumentSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    employeeId: ref(),
+    documentTypeId: ref(),
+    title: nullable(String),
+    fileKey: str(),
+    fileName: str(),
+    mimeType: str(),
+    sizeBytes: { type: Number, required: true },
+    expiryDate: nullable(String),
+    status: { ...oneOf(["PENDING", "VERIFIED", "REJECTED"]), default: "PENDING" },
+    verifiedById: ref(false),
+    verifiedAt: nullable(Date),
+    rejectionReason: nullable(String),
+    uploadedById: ref(),
+    deletedAt: nullable(Date),
+  },
+  stamped,
+);
+employeeDocumentSchema.index({ employeeId: 1, deletedAt: 1 });
+employeeDocumentSchema.index({ organizationId: 1, status: 1 });
+
+export const customFieldSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    key: str(),
+    label: str(),
+    type: { ...oneOf(["TEXT", "NUMBER", "DATE", "SELECT", "CHECKBOX"]), required: true },
+    options: { type: [String], default: [] },
+    required: { type: Boolean, default: false },
+    sensitive: { type: Boolean, default: false },
+    section: { type: String, default: "Additional information" },
+    helpText: nullable(String),
+    sortOrder: { type: Number, default: 0 },
+    isActive: { type: Boolean, default: true },
+  },
+  stamped,
+);
+customFieldSchema.index({ organizationId: 1, key: 1 }, { unique: true });

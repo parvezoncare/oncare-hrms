@@ -12,6 +12,8 @@ Conventions: UUIDv7 string `_id` (exposed as `id`, time-ordered so sorting by id
 | People | `employees` (personal, contact, emergency contact, encrypted PAN / Aadhaar / bank with last-4 and keyed hashes), `employments` (history). Employee codes come from `Organization.employeeCodePrefix / Padding / Next` |
 | Access | `users`, `roles` (permission codes embedded in `permissions`), `userroleassignments`, `sessions`, `loginhistories`, `passwordresettokens` (hash only, single use) |
 | Attendance | `attendanceevents` (append-only punches with position and distance), `attendancedays` (one derived or manual result per employee per date). Each centre carries its coordinates, punch radius and attendance policy |
+| Time off | `holidays`, `leavetypes`, `leaveledgers` (every credit, use and adjustment; the balance is their sum), `leaverequests`, `regularizations` (attendance correction requests), `shifts`, `rosterentries` |
+| Files and fields | `documenttypes`, `employeedocuments` (metadata; the bytes are in file storage), `customfields`; employees carry `customFields` and an optional default `shiftId` |
 | Audit | `auditlogs` |
 
 ### Integrity rules
@@ -42,4 +44,4 @@ Enforced by the services (previously composite foreign keys):
 
 ## Planned
 
-Attendance (`AttendanceEvent`, `AttendanceDay`, `Shift`, `Roster`), leave (`LeaveType`, `LeaveLedger`, `LeaveRequest`, `Holiday`), payroll (`SalaryStructure`, `SalaryComponent`, `PayrollRun`, `PayrollRecord`, `PayrollLineItem`, `Payslip`, `StatutoryRule`, `TaxDeclaration`), approvals (`ApprovalWorkflow`, `ApprovalRequest`), recruitment, documents, expenses, assets, performance, notifications, helpdesk, training. Each is a new schema in `packages/database/src/schemas.ts`.
+Payroll (`SalaryStructure`, `SalaryComponent`, `PayrollRun`, `PayrollRecord`, `PayrollLineItem`, `Payslip`, `StatutoryRule`, `TaxDeclaration`), approvals (`ApprovalWorkflow`, `ApprovalRequest`), recruitment, documents, expenses, assets, performance, notifications, helpdesk, training. Each is a new schema in `packages/database/src/schemas.ts`.

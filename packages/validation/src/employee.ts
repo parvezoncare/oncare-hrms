@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { EMPLOYMENT_TYPES, EMPLOYEE_STATUSES, GENDERS, MARITAL_STATUSES } from "@peopleos/shared-types";
 import { emailSchema } from "./auth";
-import { idSchema, optionalText, paginationSchema, requiredText } from "./common";
+import { customFieldValuesSchema, idSchema, optionalText, paginationSchema, requiredText } from "./common";
 
 // ---------------------------------------------------------------- Verhoeff (Aadhaar checksum)
 
@@ -182,6 +182,7 @@ export const employeeCreateSchema = z
     ...employmentTerms,
     dateOfJoining: isoDateSchema,
     probationEndDate: optionalDate,
+    customFields: customFieldValuesSchema,
   })
   .superRefine((v, ctx) => {
     emergencyAllOrNone(v, ctx);
@@ -196,7 +197,7 @@ export type EmployeeCreateInput = z.infer<typeof employeeCreateSchema>;
  * blank to keep the stored value. Employment terms change through a transfer so history is kept.
  */
 export const employeeUpdateSchema = z
-  .object({ ...personal, ...optionalProfile, ...sensitive, probationEndDate: optionalDate, confirmationDate: optionalDate })
+  .object({ ...personal, ...optionalProfile, ...sensitive, probationEndDate: optionalDate, confirmationDate: optionalDate, customFields: customFieldValuesSchema })
   .superRefine((v, ctx) => {
     emergencyAllOrNone(v, ctx);
     bankAllOrNone(v, ctx);

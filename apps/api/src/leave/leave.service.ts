@@ -1,0 +1,334 @@
+import { Inject, Injectable } from "@nestjs/common";
+import type { CentreRow, EmployeeRow, LeaveLedgerRow, LeaveRequestRow, LeaveTypeRow, Tx } from "@peopleos/database";
+import { countedDays, creditsSoFar, istDateKey, leaveYearOf, leaveYearRange } from "@peopleos/business-rules";
+import type { DecisionInput, LeaveAdjustmentInput, LeaveApplyInput } from "@peopleos/validation";
+import type { LeaveBalanceDto, LeaveBalancesDto, LeaveRequestDto } from "@peopleos/shared-types";
+import { AccessService } from "../access/access.service";
+import { AuditService } from "../audit/audit.service";
+import { AppError } from "../common/app-error";
+import type { AuthContext, RequestMeta } from "../common/auth-context";
+import { EmployeesService } from "../employees/employees.service";
+import { HolidaysService } from "../holidays/holidays.service";
+import { ShiftsService } from "../shifts/shifts.service";
+import { DB, type Db } from "../infra/infra.module";
+import { page } from "../org/list";
+
+const BACKDATE_DAYS = 60;
+const AHEAD_DAYS = 400;
+
+const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const sum = (rows: { days: number }[]) => Math.round(rows.reduce((a, r) => a + r.days, 0) * 100) / 100;
+
+@Injectable()
+export class LeaveService {
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    private readonly access: AccessService,
+    private readonly audit: AuditService,
+    private readonly employees: EmployeesService,
+    private readonly holidays: HolidaysService,
+    private readonly shifts: ShiftsService,
+  ) {}
+
+  // ------------------------------------------------------------------- helpers
+
+  private async startMonth(organizationId: string, tx?: Tx): Promise<number> {
+    return (await this.db.organization.findByIdOrThrow(organizationId, tx)).fiscalYearStartMonth;
+  }
+
+  private async centreOf(employeeId: string, tx?: Tx) {
+    const employment = await this.db.employment.findFirst({ where: { employeeId, effectiveTo: null }, tx });
+    if (!employment) throw AppError.conflict("NO_CURRENT_EMPLOYMENT", "This employee has no current centre.");
+    return this.db.centre.findByIdOrThrow(employment.centreId, tx);
+  }
+
+  private eligible(type: LeaveTypeRow, employee: EmployeeRow) {
+    return type.isActive && (!type.gender || type.gender === employee.gender);
+  }
+
+  /** A date the person would not have worked anyway: their centre's weekly off or a holiday. */
+  private async dayOff(organizationId: string, employee: EmployeeRow, centre: CentreRow, from: string, to: string) {
+    const calendar = await this.holidays.calendar(organizationId, from, to);
+    const resolver = await this.shifts.resolver([employee], new Map([[employee.id, centre]]), from, to);
+    return (date: string) => resolver.isWeeklyOff(employee.id, date) || calendar.isHoliday(date, centre.id);
+  }
+
+  private async addCredit(row: Omit<LeaveLedgerRow, "id" | "createdAt">, tx?: Tx) {
+    try {
+      await this.db.leaveLedger.create({ data: row, tx });
+    } catch (e) {
+      // A concurrent request credited the same period first; that is fine.
+      if ((e as { code?: number }).code !== 11000) throw e;
+    }
+  }
+
+  /**
+   * Brings one leave year's credits up to date for a person: carry-forward from the year before,
+   * then every accrual or grant due so far. Idempotent, so it can run on every read.
+   */
+  private async syncYear(employee: EmployeeRow, type: LeaveTypeRow, year: number, startMonth: number, asOf: string, tx?: Tx): Promise<void> {
+    if (type.unlimited || type.daysPerYear <= 0 || !this.eligible(type, employee)) return;
+    // Tracking starts in the leave year the system went live; earlier years are covered by the opening balances HR enters.
+    const org = await this.db.organization.findByIdOrThrow(employee.organizationId, tx);
+    if (year < leaveYearOf(istDateKey(org.createdAt), startMonth)) return;
+    const range = leaveYearRange(year, startMonth);
+    const joined = istDateKey(employee.dateOfJoining);
+    if (joined > range.to || asOf < range.from) return;
+
+    if (type.carryForwardMax > 0 && joined < range.from) {
+      const have = await this.db.leaveLedger.findFirst({ where: { employeeId: employee.id, leaveTypeId: type.id, year, kind: "CARRY", period: "CARRY" }, tx });
+      if (!have) {
+        await this.syncYear(employee, type, year - 1, startMonth, addDays(range.from, -1), tx);
+        const previous = sum(await this.db.leaveLedger.findMany({ where: { employeeId: employee.id, leaveTypeId: type.id, year: year - 1 }, tx }));
+        const carried = Math.min(Math.max(previous, 0), type.carryForwardMax);
+        await this.addCredit({ organizationId: employee.organizationId, employeeId: employee.id, leaveTypeId: type.id, year, kind: "CARRY", days: carried, period: "CARRY", requestId: null, note: "Carried forward from the previous year", createdById: null }, tx);
+      }
+    }
+
+    const plan = creditsSoFar({ daysPerYear: type.daysPerYear, accrual: type.accrual, year, startMonth, joinDate: joined, asOf: asOf > range.to ? range.to : asOf });
+    if (!plan.length) return;
+    const existing = new Set((await this.db.leaveLedger.findMany({ where: { employeeId: employee.id, leaveTypeId: type.id, year, period: { $ne: null } }, tx })).filter((r) => r.kind !== "CARRY").map((r) => r.period));
+    for (const p of plan) {
+      if (existing.has(p.period)) continue;
+      await this.addCredit({ organizationId: employee.organizationId, employeeId: employee.id, leaveTypeId: type.id, year, kind: type.accrual === "YEARLY" ? "GRANT" : "ACCRUAL", days: p.days, period: p.period, requestId: null, note: null, createdById: null }, tx);
+    }
+  }
+
+  private async balanceOf(employee: EmployeeRow, type: LeaveTypeRow, year: number, startMonth: number, tx?: Tx): Promise<LeaveBalanceDto> {
+    await this.syncYear(employee, type, year, startMonth, istDateKey(new Date()), tx);
+    const ledger = await this.db.leaveLedger.findMany({ where: { employeeId: employee.id, leaveTypeId: type.id, year }, tx });
+    const range = leaveYearRange(year, startMonth);
+    const pendingRows = await this.db.leaveRequest.findMany({ where: { employeeId: employee.id, leaveTypeId: type.id, status: "PENDING", fromDate: { $gte: range.from, $lte: range.to } }, tx });
+    const credited = sum(ledger.filter((r) => r.days > 0 && r.kind !== "REVERSAL"));
+    const used = Math.round(-sum(ledger.filter((r) => r.kind === "USED" || r.kind === "REVERSAL")) * 100) / 100;
+    const pending = sum(pendingRows);
+    const balance = sum(ledger);
+    return {
+      leaveType: { id: type.id, code: type.code, name: type.name, paid: type.paid, unlimited: type.unlimited, allowHalfDay: type.allowHalfDay },
+      year,
+      credited,
+      used,
+      pending,
+      balance: type.unlimited ? null : balance,
+      available: type.unlimited ? null : Math.round((balance - pending) * 100) / 100,
+    };
+  }
+
+  // ------------------------------------------------------------------ balances
+
+  async balancesOf(employeeId: string, tx?: Tx): Promise<LeaveBalancesDto> {
+    const employee = await this.db.employee.findByIdOrThrow(employeeId, tx);
+    const startMonth = await this.startMonth(employee.organizationId, tx);
+    const today = istDateKey(new Date());
+    const year = leaveYearOf(today, startMonth);
+    const types = await this.db.leaveType.findMany({ where: { organizationId: employee.organizationId, isActive: true }, orderBy: { name: "asc" }, tx });
+    const items: LeaveBalanceDto[] = [];
+    for (const t of types) if (this.eligible(t, employee)) items.push(await this.balanceOf(employee, t, year, startMonth, tx));
+    const range = leaveYearRange(year, startMonth);
+    return { employee: { id: employee.id, employeeCode: employee.employeeCode, name: `${employee.firstName} ${employee.lastName}` }, year, yearFrom: range.from, yearTo: range.to, items };
+  }
+
+  async myBalances(auth: AuthContext) {
+    if (!auth.employeeId) throw AppError.conflict("NO_EMPLOYEE_PROFILE", "Your login is not linked to an employee record, so there is no leave to track.");
+    return this.balancesOf(auth.employeeId);
+  }
+
+  async employeeBalances(auth: AuthContext, employeeId: string) {
+    const employee = await this.db.employee.findFirst({ where: { id: employeeId, organizationId: auth.organizationId, deletedAt: null } });
+    if (!employee) throw AppError.notFound("Employee");
+    this.access.assertVisible(auth, "leave:read", await this.employees.contextFor(employeeId), "Employee");
+    return this.balancesOf(employeeId);
+  }
+
+  /** HR adds or removes days (a bonus, a correction, a settlement). Needs a note and is audited. */
+  async adjust(auth: AuthContext, input: LeaveAdjustmentInput, meta: RequestMeta) {
+    const employee = await this.db.employee.findFirst({ where: { id: input.employeeId, organizationId: auth.organizationId, deletedAt: null } });
+    if (!employee) throw AppError.notFound("Employee");
+    this.access.assertVisible(auth, "leave:manage", await this.employees.contextFor(input.employeeId), "Employee");
+    const type = await this.db.leaveType.findFirst({ where: { id: input.leaveTypeId, organizationId: auth.organizationId } });
+    if (!type) throw AppError.badRequest("LEAVE_TYPE_NOT_FOUND", "That leave type does not exist");
+    if (type.unlimited) throw AppError.badRequest("NOT_TRACKED", `${type.name} has no balance to adjust.`);
+    const startMonth = await this.startMonth(auth.organizationId);
+    const year = leaveYearOf(istDateKey(new Date()), startMonth);
+    await this.db.transaction(async (tx) => {
+      await this.syncYear(employee, type, year, startMonth, istDateKey(new Date()), tx);
+      const current = sum(await this.db.leaveLedger.findMany({ where: { employeeId: employee.id, leaveTypeId: type.id, year }, tx }));
+      if (current + input.days < 0) throw AppError.conflict("BALANCE_BELOW_ZERO", `That would leave ${current + input.days} days. The balance is ${current}.`);
+      await this.db.leaveLedger.create({ data: { organizationId: auth.organizationId, employeeId: employee.id, leaveTypeId: type.id, year, kind: "ADJUST", days: input.days, period: null, requestId: null, note: input.note, createdById: auth.userId }, tx });
+      await this.audit.record({ action: "leave.adjust", entityType: "Employee", entityId: employee.id, actor: auth, changes: { leaveType: type.code, days: input.days, note: input.note }, meta }, tx);
+    });
+    return this.balancesOf(employee.id);
+  }
+
+  // ------------------------------------------------------------------ requests
+
+  async apply(auth: AuthContext, input: LeaveApplyInput, meta: RequestMeta): Promise<LeaveRequestDto> {
+    if (!auth.employeeId) throw AppError.conflict("NO_EMPLOYEE_PROFILE", "Your login is not linked to an employee record, so you cannot apply for leave.");
+    const employee = await this.db.employee.findFirst({ where: { id: auth.employeeId, organizationId: auth.organizationId, deletedAt: null } });
+    if (!employee || (employee.status !== "ACTIVE" && employee.status !== "ON_NOTICE")) throw AppError.conflict("EMPLOYEE_INACTIVE", "This employee record is not active.");
+    const type = await this.db.leaveType.findFirst({ where: { id: input.leaveTypeId, organizationId: auth.organizationId } });
+    if (!type || !this.eligible(type, employee)) throw AppError.badRequest("LEAVE_TYPE_NOT_AVAILABLE", "That leave type is not available to you.");
+    if (input.halfDay && !type.allowHalfDay) throw AppError.badRequest("HALF_DAY_NOT_ALLOWED", `${type.name} cannot be taken as a half day.`);
+
+    const today = istDateKey(new Date());
+    if (input.fromDate < addDays(today, -BACKDATE_DAYS)) throw AppError.badRequest("TOO_OLD", `Leave can be applied for at most ${BACKDATE_DAYS} days back. Ask HR to mark attendance instead.`);
+    if (input.toDate > addDays(today, AHEAD_DAYS)) throw AppError.badRequest("TOO_FAR", "That date is too far ahead.");
+    if (input.fromDate < istDateKey(employee.dateOfJoining)) throw AppError.badRequest("BEFORE_JOINING", "That date is before you joined.");
+    const startMonth = await this.startMonth(auth.organizationId);
+    const year = leaveYearOf(input.fromDate, startMonth);
+    if (year !== leaveYearOf(input.toDate, startMonth)) throw AppError.badRequest("SPANS_LEAVE_YEARS", "These dates cross into the next leave year. Apply for each year separately.");
+
+    const centre = await this.centreOf(employee.id);
+    const isOff = await this.dayOff(auth.organizationId, employee, centre, input.fromDate, input.toDate);
+    const counted = countedDays(input.fromDate, input.toDate, isOff);
+    if (counted.length === 0) throw AppError.badRequest("NO_WORKING_DAYS", "Every one of these dates is already a weekly off or a holiday.");
+    const days = input.halfDay ? 0.5 : counted.length;
+    if (type.maxConsecutiveDays && days > type.maxConsecutiveDays) throw AppError.conflict("TOO_LONG", `${type.name} can be taken for at most ${type.maxConsecutiveDays} days at a time.`);
+
+    const overlap = await this.db.leaveRequest.findFirst({ where: { employeeId: employee.id, status: { $in: ["PENDING", "APPROVED"] }, fromDate: { $lte: input.toDate }, toDate: { $gte: input.fromDate } } });
+    if (overlap) throw AppError.conflict("OVERLAP", `You already have leave from ${overlap.fromDate} to ${overlap.toDate} that overlaps these dates.`);
+
+    const created = await this.db.transaction(async (tx) => {
+      if (!type.unlimited) {
+        const b = await this.balanceOf(employee, type, year, startMonth, tx);
+        if (days > (b.available ?? 0)) throw AppError.conflict("INSUFFICIENT_BALANCE", `You have ${b.available} day(s) of ${type.name} available and asked for ${days}.`, { available: b.available, requested: days });
+      }
+      const row = await this.db.leaveRequest.create({
+        data: { organizationId: auth.organizationId, employeeId: employee.id, centreId: centre.id, leaveTypeId: type.id, fromDate: input.fromDate, toDate: input.toDate, halfDay: input.halfDay, days, reason: input.reason, status: "PENDING" },
+        tx,
+      });
+      await this.audit.record({ action: "leave.apply", entityType: "LeaveRequest", entityId: row.id, actor: auth, changes: { leaveType: type.code, fromDate: row.fromDate, toDate: row.toDate, days }, meta }, tx);
+      return row;
+    });
+    return (await this.present(auth, [created]))[0]!;
+  }
+
+  private async load(auth: AuthContext, id: string, tx?: Tx): Promise<LeaveRequestRow> {
+    const row = await this.db.leaveRequest.findFirst({ where: { id, organizationId: auth.organizationId }, tx });
+    if (!row) throw AppError.notFound("Leave request");
+    return row;
+  }
+
+  async decide(auth: AuthContext, id: string, input: DecisionInput, meta: RequestMeta): Promise<LeaveRequestDto> {
+    const decided = await this.db.transaction(async (tx) => {
+      const req = await this.load(auth, id, tx);
+      this.access.assertVisible(auth, "leave:approve", await this.employees.contextFor(req.employeeId, tx), "Leave request");
+      if (req.employeeId === auth.employeeId) throw AppError.forbidden("SELF_APPROVAL", "You cannot decide your own request. Someone else must.");
+      if (req.status !== "PENDING") throw AppError.conflict("ALREADY_DECIDED", `This request is already ${req.status.toLowerCase()}.`);
+      const type = await this.db.leaveType.findByIdOrThrow(req.leaveTypeId, tx);
+      if (input.decision === "APPROVE" && !type.unlimited) {
+        const employee = await this.db.employee.findByIdOrThrow(req.employeeId, tx);
+        const startMonth = await this.startMonth(auth.organizationId, tx);
+        const year = leaveYearOf(req.fromDate, startMonth);
+        const b = await this.balanceOf(employee, type, year, startMonth, tx);
+        // Approving uses days from the balance; other waiting requests are checked when they are decided.
+        if (req.days > b.balance!) throw AppError.conflict("INSUFFICIENT_BALANCE", `The balance no longer covers ${req.days} day(s) of ${type.name}.`);
+        await this.db.leaveLedger.create({ data: { organizationId: auth.organizationId, employeeId: req.employeeId, leaveTypeId: type.id, year, kind: "USED", days: -req.days, period: null, requestId: req.id, note: null, createdById: auth.userId }, tx });
+      }
+      const row = await this.db.leaveRequest.update({ where: { id }, data: { status: input.decision === "APPROVE" ? "APPROVED" : "REJECTED", decidedById: auth.userId, decidedAt: new Date(), decisionNote: input.note }, tx });
+      await this.audit.record({ action: input.decision === "APPROVE" ? "leave.approve" : "leave.reject", entityType: "LeaveRequest", entityId: id, actor: auth, changes: { employeeId: req.employeeId, days: req.days, note: input.note }, meta }, tx);
+      return row;
+    });
+    return (await this.present(auth, [decided]))[0]!;
+  }
+
+  async cancel(auth: AuthContext, id: string, meta: RequestMeta): Promise<LeaveRequestDto> {
+    const cancelled = await this.db.transaction(async (tx) => {
+      const req = await this.load(auth, id, tx);
+      const own = req.employeeId === auth.employeeId;
+      if (!own) this.access.assertVisible(auth, "leave:manage", await this.employees.contextFor(req.employeeId, tx), "Leave request");
+      if (req.status === "PENDING") {
+        // anyone allowed above may withdraw a pending request
+      } else if (req.status === "APPROVED") {
+        if (own && req.fromDate <= istDateKey(new Date())) throw AppError.conflict("ALREADY_STARTED", "This leave has already started. Ask HR to cancel it.");
+        const used = await this.db.leaveLedger.findFirst({ where: { requestId: req.id, kind: "USED" }, tx });
+        if (used) {
+          await this.db.leaveLedger.create({ data: { organizationId: auth.organizationId, employeeId: req.employeeId, leaveTypeId: req.leaveTypeId, year: used.year, kind: "REVERSAL", days: -used.days, period: null, requestId: req.id, note: "Leave cancelled", createdById: auth.userId }, tx });
+        }
+      } else {
+        throw AppError.conflict("NOT_CANCELLABLE", `A ${req.status.toLowerCase()} request cannot be cancelled.`);
+      }
+      const row = await this.db.leaveRequest.update({ where: { id }, data: { status: "CANCELLED", decidedById: auth.userId, decidedAt: new Date() }, tx });
+      await this.audit.record({ action: "leave.cancel", entityType: "LeaveRequest", entityId: id, actor: auth, changes: { was: req.status, byOwner: own }, meta }, tx);
+      return row;
+    });
+    return (await this.present(auth, [cancelled]))[0]!;
+  }
+
+  // ------------------------------------------------------------------ listings
+
+  /** Builds the API shape for a batch of requests, with names and what the viewer may do. */
+  async present(auth: AuthContext, rows: LeaveRequestRow[]): Promise<LeaveRequestDto[]> {
+    if (!rows.length) return [];
+    const [employees, types, centres, users, approvable] = await Promise.all([
+      this.db.employee.findMany({ where: { id: { $in: [...new Set(rows.map((r) => r.employeeId))] } } }),
+      this.db.leaveType.findMany({ where: { id: { $in: [...new Set(rows.map((r) => r.leaveTypeId))] } } }),
+      this.db.centre.findMany({ where: { id: { $in: [...new Set(rows.map((r) => r.centreId))] } } }),
+      this.db.user.findMany({ where: { id: { $in: [...new Set(rows.map((r) => r.decidedById).filter((x): x is string => !!x))] } } }),
+      this.approvableIds(auth, rows.map((r) => r.employeeId)),
+    ]);
+    const emp = new Map(employees.map((e) => [e.id, e]));
+    const type = new Map(types.map((t) => [t.id, t]));
+    const centre = new Map(centres.map((c) => [c.id, c]));
+    const user = new Map(users.map((u) => [u.id, u]));
+    const today = istDateKey(new Date());
+    return rows.map((r) => {
+      const e = emp.get(r.employeeId)!;
+      const t = type.get(r.leaveTypeId)!;
+      const own = r.employeeId === auth.employeeId;
+      return {
+        id: r.id,
+        employee: { id: e.id, employeeCode: e.employeeCode, name: `${e.firstName} ${e.lastName}`, centre: centre.get(r.centreId)?.name ?? null },
+        leaveType: { id: t.id, code: t.code, name: t.name },
+        fromDate: r.fromDate,
+        toDate: r.toDate,
+        halfDay: r.halfDay,
+        days: r.days,
+        reason: r.reason,
+        status: r.status,
+        decidedBy: r.decidedById ? (user.get(r.decidedById)?.displayName ?? null) : null,
+        decidedAt: r.decidedAt?.toISOString() ?? null,
+        decisionNote: r.decisionNote,
+        createdAt: r.createdAt.toISOString(),
+        can: { cancel: own && (r.status === "PENDING" || (r.status === "APPROVED" && r.fromDate > today)), decide: r.status === "PENDING" && !own && approvable.has(r.employeeId) },
+      };
+    });
+  }
+
+  /** Of these employees, the ones whose leave the caller may approve. */
+  async approvableIds(auth: AuthContext, ids: string[]): Promise<Set<string>> {
+    const unique = [...new Set(ids)];
+    if (!unique.length) return new Set();
+    const visible = await this.employees.visibility(auth, "leave:approve");
+    const found = await this.db.employee.findMany({ where: { $and: [{ id: { $in: unique } }, visible] } });
+    return new Set(found.map((e) => e.id));
+  }
+
+  async myRequests(auth: AuthContext, q: { page: number; pageSize: number; status?: string }) {
+    if (!auth.employeeId) return page([], 0, q);
+    const where = { employeeId: auth.employeeId, ...(q.status ? { status: q.status } : {}) };
+    const [total, rows] = await Promise.all([
+      this.db.leaveRequest.count({ where }),
+      this.db.leaveRequest.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: (q.page - 1) * q.pageSize, take: q.pageSize }),
+    ]);
+    return page(await this.present(auth, rows), total, q);
+  }
+
+  /** Requests from people whose leave the caller may approve (scope of leave:approve). */
+  async listForApprover(auth: AuthContext, q: { page: number; pageSize: number; status: string }) {
+    const visible = await this.employees.visibility(auth, "leave:approve");
+    const ids = (await this.db.employee.findMany({ where: { $and: [{ organizationId: auth.organizationId, deletedAt: null }, visible] } })).map((e) => e.id).filter((id) => id !== auth.employeeId);
+    const where = { organizationId: auth.organizationId, employeeId: { $in: ids }, status: q.status };
+    const [total, rows] = await Promise.all([
+      this.db.leaveRequest.count({ where }),
+      this.db.leaveRequest.findMany({ where, orderBy: q.status === "PENDING" ? [{ fromDate: "asc" }] : [{ updatedAt: "desc" }], skip: (q.page - 1) * q.pageSize, take: q.pageSize }),
+    ]);
+    return { total, rows };
+  }
+
+  /** Approved leave in a range, by employee, for attendance. */
+  async approvedLeaves(employeeIds: string[], from: string, to: string) {
+    if (!employeeIds.length) return [];
+    return this.db.leaveRequest.findMany({ where: { employeeId: { $in: employeeIds }, status: "APPROVED", fromDate: { $lte: to }, toDate: { $gte: from } } });
+  }
+}

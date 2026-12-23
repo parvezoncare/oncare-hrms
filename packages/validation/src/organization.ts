@@ -119,6 +119,8 @@ export const centreInputSchema = z.object({
   fullDayMinutes: z.coerce.number().int().min(60, "At least 60").max(960).default(480),
   halfDayMinutes: z.coerce.number().int().min(30, "At least 30").max(960).default(240),
   weeklyOffs: weeklyOffs.default([0]),
+  /** Punches at this centre must include a selfie. A form sends "true" or "false". */
+  requireSelfie: z.union([z.boolean(), z.enum(["true", "false"]).transform((v) => v === "true")]).default(false),
 });
 export type CentreInput = z.infer<typeof centreInputSchema>;
 

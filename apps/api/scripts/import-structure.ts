@@ -8,6 +8,8 @@
  */
 import { Database } from "@peopleos/database";
 import { loadEnv } from "../src/config/env";
+import { ensureDefaultDocumentTypes } from "../src/documents/default-document-types";
+import { ensureDefaultLeaveTypes } from "../src/leave/default-leave-types";
 import { ensureCompanyEntity } from "../src/org/company";
 
 interface CentreSeed {
@@ -76,6 +78,8 @@ async function main() {
   try {
     const org = await db.organization.findFirstOrThrow({ orderBy: { createdAt: "asc" } });
     const entity = await ensureCompanyEntity(db, org.id);
+    const leaveTypes = await ensureDefaultLeaveTypes(db, org.id);
+    const documentTypes = await ensureDefaultDocumentTypes(db, org.id);
     const created = { centres: 0, departments: 0, posts: 0, roles: 0 };
 
     for (const c of CENTRES) {
@@ -107,13 +111,13 @@ async function main() {
           name,
           description: `Login access for ${name} (same as the HIMS role). Own profile and attendance punching; the Super Admin sets anything more.`,
           isSystem: false,
-          permissions: ["employee:read", "attendance:punch"],
+          permissions: ["employee:read", "attendance:punch", "document:read", "document:upload", "leave:apply", "holiday:read"],
         },
       });
       created.roles++;
     }
     // eslint-disable-next-line no-console
-    console.log(`Organization "${org.name}": created ${created.centres} centres, ${created.departments} departments, ${created.posts} posts, ${created.roles} login roles.`);
+    console.log(`Organization "${org.name}": created ${created.centres} centres, ${created.departments} departments, ${created.posts} posts, ${created.roles} login roles, ${leaveTypes} leave types, ${documentTypes} document types.`);
   } finally {
     await db.disconnect();
   }

@@ -31,6 +31,8 @@ export default function DashboardPage() {
   const { user, can } = useAuth();
   const canSeeOrg = can("organization:read");
   const summary = useQuery({ queryKey: ["setup-summary"], queryFn: () => api.organization.setupSummary(), enabled: canSeeOrg });
+  const approvals = useQuery({ queryKey: ["approvals", "summary"], queryFn: () => api.approvals.summary(), enabled: can("leave:approve") || can("attendance:approve"), refetchInterval: 120_000 });
+  const pending = approvals.data?.pending ?? 0;
   const firstName = user.displayName.split(" ")[0];
   const stats = STATS.filter((s) => can(s.permission));
 
@@ -45,6 +47,13 @@ export default function DashboardPage() {
       </section>
 
       {can("attendance:punch") && <PunchCard compact />}
+      {pending > 0 && (
+        <Link href="/approvals" className="flex items-center gap-3 rounded-xl border border-warning/30 bg-warning-soft px-5 py-3.5 text-[13px] transition-colors hover:border-warning/60">
+          <span className="font-semibold text-warning">{pending} waiting for your approval</span>
+          <span className="text-muted">Leave requests and attendance corrections from your team.</span>
+          <ArrowRight className="ml-auto size-4 text-warning" aria-hidden />
+        </Link>
+      )}
       {!canSeeOrg ? (
         <Card>
           <CardContent className="py-10 text-center">

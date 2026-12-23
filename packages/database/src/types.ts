@@ -75,6 +75,8 @@ export interface CentreRow extends Stamped {
   halfDayMinutes: number;
   /** Weekly off days, 0 = Sunday. */
   weeklyOffs: number[];
+  /** Punches here must include a selfie. */
+  requireSelfie: boolean;
   isActive: boolean;
   deletedAt: Date | null;
 }
@@ -212,6 +214,10 @@ export interface EmployeeRow extends Stamped {
   emergencyContactRelation: string | null;
   emergencyContactPhone: string | null;
   status: EmployeeStatus;
+  /** Default shift, when the person works a shift other than the centre's standard hours. */
+  shiftId: string | null;
+  /** Values of the organization's custom fields, by field key. */
+  customFields: Record<string, string | number | boolean | null>;
   dateOfJoining: Date;
   probationEndDate: Date | null;
   confirmationDate: Date | null;
@@ -290,6 +296,8 @@ export interface AttendanceEventRow {
   /** Distance from the centre in metres, when both positions are known. */
   distanceM: number | null;
   withinGeofence: boolean | null;
+  /** Storage key of the selfie taken at the punch (centres that require one). */
+  selfieKey: string | null;
   /** Who entered a manual punch. */
   createdById: string | null;
   note: string | null;
@@ -314,6 +322,197 @@ export interface AttendanceDayRow {
   source: "AUTO" | "MANUAL";
   manualReason: string | null;
   manualById: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type HolidayType = "PUBLIC" | "OPTIONAL";
+
+/** A day off for the whole company or for chosen centres (an empty `centreIds` means every centre). */
+export interface HolidayRow {
+  id: string;
+  organizationId: string;
+  /** YYYY-MM-DD */
+  date: string;
+  name: string;
+  type: HolidayType;
+  centreIds: string[];
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type LeaveRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
+export type LeaveAccrual = "YEARLY" | "MONTHLY";
+export type LedgerKind = "GRANT" | "ACCRUAL" | "CARRY" | "USED" | "REVERSAL" | "ADJUST";
+
+export interface LeaveTypeRow {
+  id: string;
+  organizationId: string;
+  code: string;
+  name: string;
+  description: string | null;
+  /** Paid leave does not reduce pay; unpaid (loss of pay) will in payroll. */
+  paid: boolean;
+  /** No balance limit: used for loss of pay. */
+  unlimited: boolean;
+  daysPerYear: number;
+  accrual: LeaveAccrual;
+  /** Most days that roll over from one leave year into the next. */
+  carryForwardMax: number;
+  allowHalfDay: boolean;
+  maxConsecutiveDays: number | null;
+  /** Only for this gender (for example maternity leave). */
+  gender: "MALE" | "FEMALE" | null;
+  isActive: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** Every change to a leave balance, as a row. The balance is the sum of the days. */
+export interface LeaveLedgerRow {
+  id: string;
+  organizationId: string;
+  employeeId: string;
+  leaveTypeId: string;
+  /** Leave year, named by the calendar year it starts in. */
+  year: number;
+  kind: LedgerKind;
+  /** Positive adds to the balance, negative uses it. */
+  days: number;
+  /** Makes accruals idempotent: "2025-04" for a month, "YEAR" for an upfront grant, "CARRY". */
+  period: string | null;
+  requestId: string | null;
+  note: string | null;
+  createdById: string | null;
+  createdAt: Date;
+}
+
+export interface LeaveRequestRow {
+  id: string;
+  organizationId: string;
+  employeeId: string;
+  centreId: string;
+  leaveTypeId: string;
+  fromDate: string;
+  toDate: string;
+  halfDay: "FIRST" | "SECOND" | null;
+  /** Working days counted (weekly offs and holidays excluded). */
+  days: number;
+  reason: string;
+  status: LeaveRequestStatus;
+  decidedById: string | null;
+  decidedAt: Date | null;
+  decisionNote: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** An employee's request to correct one attendance day, decided by a manager or HR. */
+export interface RegularizationRow {
+  id: string;
+  organizationId: string;
+  employeeId: string;
+  centreId: string;
+  date: string;
+  requestedStatus: "PRESENT" | "HALF_DAY";
+  inTime: string | null;
+  outTime: string | null;
+  reason: string;
+  status: LeaveRequestStatus;
+  decidedById: string | null;
+  decidedAt: Date | null;
+  decisionNote: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** A named working pattern. `endTime` earlier than `startTime` means it runs past midnight. */
+export interface ShiftRow {
+  id: string;
+  organizationId: string;
+  /** Limited to one centre, or null for every centre. */
+  centreId: string | null;
+  code: string;
+  name: string;
+  startTime: string;
+  endTime: string;
+  graceMinutes: number;
+  fullDayMinutes: number;
+  halfDayMinutes: number;
+  isActive: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** One person's plan for one date: a shift, or `shiftId` null for a day off. Without an entry the default shift (or the centre's hours) applies. */
+export interface RosterEntryRow {
+  id: string;
+  organizationId: string;
+  employeeId: string;
+  date: string;
+  shiftId: string | null;
+  note: string | null;
+  createdById: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type DocumentStatus = "PENDING" | "VERIFIED" | "REJECTED";
+
+export interface DocumentTypeRow {
+  id: string;
+  organizationId: string;
+  code: string;
+  name: string;
+  /** Every employee should have one (shown as missing until uploaded). */
+  required: boolean;
+  /** Documents of this type carry an expiry date (a registration, a licence). */
+  hasExpiry: boolean;
+  isActive: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** A file kept for an employee. The bytes live in file storage; only the key is stored here. */
+export interface EmployeeDocumentRow {
+  id: string;
+  organizationId: string;
+  employeeId: string;
+  documentTypeId: string;
+  title: string | null;
+  fileKey: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  expiryDate: string | null;
+  status: DocumentStatus;
+  verifiedById: string | null;
+  verifiedAt: Date | null;
+  rejectionReason: string | null;
+  uploadedById: string;
+  deletedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type CustomFieldType = "TEXT" | "NUMBER" | "DATE" | "SELECT" | "CHECKBOX";
+
+/** An extra field HR adds to the employee record (blood donor, union membership, council registration number). */
+export interface CustomFieldRow {
+  id: string;
+  organizationId: string;
+  /** Stable identifier used to store values. Never changes. */
+  key: string;
+  label: string;
+  type: CustomFieldType;
+  options: string[];
+  required: boolean;
+  /** Only people who may see identity numbers can see the value. */
+  sensitive: boolean;
+  section: string;
+  helpText: string | null;
+  sortOrder: number;
+  isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
 }

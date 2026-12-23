@@ -5,3 +5,6 @@ export * from "./users";
 export * from "./employee";
 export { validateGrantShape } from "./grant";
 export * from "./attendance";
+export * from "./leave";
+export * from "./shift";
+export * from "./document";

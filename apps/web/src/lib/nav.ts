@@ -1,6 +1,14 @@
 import {
   Briefcase,
   CalendarCheck,
+  CalendarDays,
+  CalendarRange,
+  CheckCheck,
+  ClipboardList,
+  FileText,
+  Clock3,
+  SlidersHorizontal,
+  Scale,
   GitBranch,
   KeyRound,
   LayoutDashboard,
@@ -46,6 +54,18 @@ export const NAV: NavGroup[] = [
     items: [
       { label: "My attendance", href: "/attendance", icon: CalendarCheck, permission: "attendance:punch", keywords: ["punch", "check in", "check out", "clock", "present", "absent"], exact: true },
       { label: "Team attendance", href: "/attendance/team", icon: UsersRound, permission: "attendance:read", keywords: ["roster", "daily", "who is in", "late", "mark attendance", "regularize"] },
+      { label: "Shifts", href: "/attendance/shifts", icon: Clock3, permission: "shift:manage", keywords: ["timings", "night shift", "hours"] },
+      { label: "Roster", href: "/attendance/roster", icon: ClipboardList, permission: "shift:manage", keywords: ["schedule", "weekly plan", "duty", "off day"] },
+      { label: "Holidays", href: "/holidays", icon: CalendarDays, permission: "holiday:read", keywords: ["festival", "calendar", "off", "public holiday"] },
+    ],
+  },
+  {
+    label: "Leave",
+    items: [
+      { label: "My leave", href: "/leave", icon: CalendarRange, permission: "leave:apply", keywords: ["apply", "balance", "casual", "sick", "vacation", "time off"], exact: true },
+      { label: "Approvals", href: "/approvals", icon: CheckCheck, permission: "leave:approve", keywords: ["approve", "reject", "requests", "inbox", "regularize"] },
+      { label: "Leave balances", href: "/leave/balances", icon: Scale, permission: "leave:manage", keywords: ["adjust", "opening balance", "credit"] },
+      { label: "Leave types", href: "/leave/types", icon: CalendarRange, permission: "leave:manage", keywords: ["policy", "quota", "accrual", "carry forward"] },
     ],
   },
   {
@@ -62,6 +82,8 @@ export const NAV: NavGroup[] = [
     items: [
       { label: "Users", href: "/admin/users", icon: Users, permission: "user:read", keywords: ["accounts", "access"] },
       { label: "Roles & permissions", href: "/admin/roles", icon: KeyRound, permission: "role:read", keywords: ["rbac"] },
+      { label: "Custom fields", href: "/admin/custom-fields", icon: SlidersHorizontal, permission: "custom_field:manage", keywords: ["extra fields", "employee fields", "form"] },
+      { label: "Document types", href: "/admin/document-types", icon: FileText, permission: "document:manage", keywords: ["documents", "mandatory documents", "certificates"] },
       { label: "Audit log", href: "/admin/audit-log", icon: ScrollText, permission: "audit:read", keywords: ["history", "activity"] },
     ],
   },

@@ -32,5 +32,6 @@ Requires Node ≥ 24.7 and pnpm 10.
 - Backups and tested restores; retention per `SECURITY.md`.
 - Sentry DSN and structured log shipping; uptime and alerting.
 - Rollback: redeploy the previous image; data fixes are scripted and reviewed, never edited by hand.
+- Set `STORAGE_DIR` to a persistent, private, backed-up and encrypted volume (or move `StorageService` to an S3-compatible bucket with private access): selfies and employee documents live there, not in MongoDB.
 - Set `TRUST_PROXY=true` behind a load balancer, `WEB_ORIGIN` to the real origin, `NODE_ENV=production` (enables Secure cookies).
 - Production database role must not have TRUNCATE on `AuditLog`.

@@ -1,0 +1,78 @@
+import { Injectable } from "@nestjs/common";
+import { hasPermission } from "@peopleos/business-rules";
+import type { ApprovalsQuery } from "@peopleos/validation";
+import type { ApprovalItemDto, LeaveRequestDto, RegularizationDto } from "@peopleos/shared-types";
+import { RegularizationService } from "../attendance/regularization.service";
+import { AppError } from "../common/app-error";
+import type { AuthContext } from "../common/auth-context";
+import { LeaveService } from "../leave/leave.service";
+
+const longDate = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+const fromLeave = (r: LeaveRequestDto): ApprovalItemDto => ({
+  type: "LEAVE",
+  id: r.id,
+  employee: r.employee,
+  title: `${r.leaveType.name}, ${r.days} day${r.days === 1 ? "" : "s"}`,
+  detail: r.fromDate === r.toDate ? `${longDate(r.fromDate)}${r.halfDay ? (r.halfDay === "FIRST" ? " (first half)" : " (second half)") : ""}` : `${longDate(r.fromDate)} to ${longDate(r.toDate)}`,
+  reason: r.reason,
+  status: r.status,
+  decidedBy: r.decidedBy,
+  decidedAt: r.decidedAt,
+  decisionNote: r.decisionNote,
+  createdAt: r.createdAt,
+  can: r.can,
+});
+
+const fromCorrection = (r: RegularizationDto): ApprovalItemDto => ({
+  type: "REGULARIZATION",
+  id: r.id,
+  employee: r.employee,
+  title: `Attendance correction: ${r.requestedStatus === "PRESENT" ? "present" : "half day"}`,
+  detail: `${longDate(r.date)}${r.inTime ? `, in ${r.inTime}` : ""}${r.outTime ? `, out ${r.outTime}` : ""}`,
+  reason: r.reason,
+  status: r.status,
+  decidedBy: r.decidedBy,
+  decidedAt: r.decidedAt,
+  decisionNote: r.decisionNote,
+  createdAt: r.createdAt,
+  can: r.can,
+});
+
+/** One inbox for everything a manager or HR has to decide: leave requests and attendance corrections. */
+@Injectable()
+export class ApprovalsService {
+  constructor(
+    private readonly leave: LeaveService,
+    private readonly regularizations: RegularizationService,
+  ) {}
+
+  async list(auth: AuthContext, q: ApprovalsQuery) {
+    const canLeave = hasPermission(auth.grants, "leave:approve") && q.type !== "REGULARIZATION";
+    const canCorrect = hasPermission(auth.grants, "attendance:approve") && q.type !== "LEAVE";
+    if (!hasPermission(auth.grants, "leave:approve") && !hasPermission(auth.grants, "attendance:approve")) throw AppError.forbidden();
+    // Take enough from each source to fill the requested page after merging.
+    const take = q.page * q.pageSize;
+    const [leave, fixes] = await Promise.all([
+      canLeave ? this.leave.listForApprover(auth, { page: 1, pageSize: take, status: q.status }) : { total: 0, rows: [] },
+      canCorrect ? this.regularizations.listForApprover(auth, { page: 1, pageSize: take, status: q.status }) : { total: 0, rows: [] },
+    ]);
+    const [leaveDtos, fixDtos] = await Promise.all([this.leave.present(auth, leave.rows), this.regularizations.present(auth, fixes.rows)]);
+    const merged = [...leaveDtos.map(fromLeave), ...fixDtos.map(fromCorrection)];
+    // Oldest first while waiting (so nothing is forgotten); newest first once decided.
+    merged.sort((a, b) => (q.status === "PENDING" ? a.createdAt.localeCompare(b.createdAt) : (b.decidedAt ?? b.createdAt).localeCompare(a.decidedAt ?? a.createdAt)));
+    const start = (q.page - 1) * q.pageSize;
+    return { items: merged.slice(start, start + q.pageSize), total: leave.total + fixes.total, page: q.page, pageSize: q.pageSize };
+  }
+
+  /** How many requests are waiting for this person (for the badge in the menu). */
+  async pendingCount(auth: AuthContext): Promise<{ pending: number }> {
+    const canLeave = hasPermission(auth.grants, "leave:approve");
+    const canCorrect = hasPermission(auth.grants, "attendance:approve");
+    const [a, b] = await Promise.all([
+      canLeave ? this.leave.listForApprover(auth, { page: 1, pageSize: 1, status: "PENDING" }) : { total: 0 },
+      canCorrect ? this.regularizations.listForApprover(auth, { page: 1, pageSize: 1, status: "PENDING" }) : { total: 0 },
+    ]);
+    return { pending: a.total + b.total };
+  }
+}

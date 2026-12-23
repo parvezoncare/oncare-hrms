@@ -68,6 +68,16 @@ const config: ResourceConfig<CentreDto> = {
         { value: "none", label: "None" },
       ],
     },
+    {
+      name: "requireSelfie",
+      label: "Selfie with each punch",
+      type: "select",
+      required: true,
+      options: [
+        { value: "false", label: "Not required" },
+        { value: "true", label: "Required" },
+      ],
+    },
     { name: "workStart", label: "Work starts (24-hour)", required: true, placeholder: "09:00" },
     { name: "workEnd", label: "Work ends (24-hour)", required: true, placeholder: "18:00" },
     { name: "graceMinutes", label: "Grace for late arrival (minutes)", type: "number", required: true },
@@ -76,7 +86,7 @@ const config: ResourceConfig<CentreDto> = {
   ],
   createSchema: centreInputSchema,
   updateSchema: centreInputSchema.omit({ code: true, legalEntityId: true }),
-  defaults: { code: "", name: "", type: "HOSPITAL", timezone: "Asia/Kolkata", addressLine1: "", addressLine2: "", city: "", state: "", postalCode: "", latitude: "", longitude: "", geofenceRadiusM: 100, weeklyOffs: "0", workStart: "09:00", workEnd: "18:00", graceMinutes: 15, fullDayMinutes: 480, halfDayMinutes: 240 },
+  defaults: { code: "", name: "", type: "HOSPITAL", timezone: "Asia/Kolkata", addressLine1: "", addressLine2: "", city: "", state: "", postalCode: "", latitude: "", longitude: "", geofenceRadiusM: 100, weeklyOffs: "0", requireSelfie: "false", workStart: "09:00", workEnd: "18:00", graceMinutes: 15, fullDayMinutes: 480, halfDayMinutes: 240 },
   toForm: (r) => ({
     code: r.code,
     name: r.name,
@@ -91,6 +101,7 @@ const config: ResourceConfig<CentreDto> = {
     longitude: r.longitude === null ? "" : String(r.longitude),
     geofenceRadiusM: r.geofenceRadiusM,
     weeklyOffs: r.weeklyOffs.length ? r.weeklyOffs.join(",") : "none",
+    requireSelfie: String(r.requireSelfie),
     workStart: r.workStart,
     workEnd: r.workEnd,
     graceMinutes: r.graceMinutes,

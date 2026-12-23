@@ -5,10 +5,10 @@ Phases follow the brief's order. After each phase: run tests, verify APIs, DB an
 | Phase | Scope | State |
 |---|---|---|
 | 1 | Architecture, design system | Done, tested |
-| 2 | Authentication, RBAC, organization setup | Done, tested (API 221, E2E 41) |
-| 3 | Employee management: profiles, employment history and transfers, custom fields, documents, bulk import/export, self-service profile, field encryption for PAN/Aadhaar/bank | In progress: directory, hire, profile, transfer, archive, login creation, encryption done; bulk import and org chart done; documents and custom fields next |
-| 4 | Attendance and shifts: server-verified events, GPS/geofence with consent, IP rules, devices, rosters, corrections | In progress: browser punch with geofence, centre policy, month and roster views, manual corrections done; selfie, shifts, rosters, holidays, regularisation requests next |
-| 5 | Leave and approvals: policies per centre/category, accrual ledger, holiday calendars, approval workflow builder, notifications skeleton (BullMQ) | Planned |
+| 2 | Authentication, RBAC, organization setup | Done, tested (API 266, E2E 51) |
+| 3 | Employee management: profiles, employment history and transfers, custom fields, documents, bulk import/export, self-service profile, field encryption for PAN/Aadhaar/bank | In progress: directory, hire, profile, transfer, archive, login creation, encryption done; bulk import, org chart, documents and custom fields done; export next |
+| 4 | Attendance and shifts: server-verified events, GPS/geofence with consent, IP rules, devices, rosters, corrections | Done and tested on the website: punch with geofence and selfie, night shifts, centre policy, month and roster views, manual corrections, shifts and rosters, holidays, correction requests. Mobile app still to do |
+| 5 | Leave and approvals: policies per centre/category, accrual ledger, holiday calendars, approval workflow builder, notifications skeleton (BullMQ) | Leave types, ledger balances, requests, approvals inbox and holidays done and tested. Multi-level workflow builder and notifications next |
 | 6 | Payroll engine and statutory rules engine, payslips, bank statements, F&F (needs finance reviewer) | Planned |
 | 7 | Mobile apps (Expo): login with biometrics, attendance, leave, payslips, documents, push | Planned |
 | 8 | Recruitment/ATS, onboarding, offboarding | Planned |

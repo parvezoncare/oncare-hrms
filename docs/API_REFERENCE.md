@@ -101,6 +101,48 @@ The same import runs from the command line: `pnpm --filter @peopleos/api import:
 | PUT | `/attendance/employees/:id/days/:date` `{ status, inTime?, outTime?, reason }` | attendance:manage over that employee. Reason is required and audited |
 | DELETE | `/attendance/employees/:id/days/:date/manual` | attendance:manage. Goes back to the recorded punches |
 
+`POST /attendance/punch` also accepts `selfie` (a JPEG data URL, 300 KB at most); a centre with "Selfie with each punch" set refuses a punch without one (`SELFIE_REQUIRED`). `GET /attendance/employees/:id/events?date=` lists punches with `hasSelfie`; `GET /attendance/events/:eventId/selfie` returns the photo to the person or someone with attendance:read over them. A punch-in still open from before midnight (night shift) is closed by the next punch and counts on the day it started; an IN older than 18 hours is treated as a forgotten punch-out.
+
 Punches are append-only; HR corrects a day with a manual entry, never by editing a punch. Days are decided from each centre's policy (work hours, grace, full and half day minutes, weekly offs, punch radius), set on the centre.
+
+### Attendance corrections, leave and approvals
+| Method | Path | Permission |
+|---|---|---|
+| POST | `/attendance/regularizations` `{ date, status, inTime?, outTime?, reason }` | attendance:punch. Last 30 days, one waiting request per day |
+| GET | `/attendance/regularizations/me` | attendance:punch |
+| POST | `/attendance/regularizations/:id/decision` `{ decision: APPROVE or REJECT, note }`; `/cancel` | attendance:approve over the employee (reject needs a note; nobody decides their own). Approval writes the manual day with the approver in the audit log |
+| GET/POST/PUT/PATCH | `/leave-types`, `/leave-types/:id`, `/leave-types/:id/active` | list: leave:apply or leave:manage; changes: leave:manage |
+| GET | `/leave/me/balances`, `/leave/me/requests` | leave:apply |
+| GET | `/leave/employees/:id/balances` | leave:read over the employee |
+| POST | `/leave/adjustments` `{ employeeId, leaveTypeId, days, note }` | leave:manage over the employee; note is required and audited; balance cannot go below zero |
+| POST | `/leave/requests` `{ leaveTypeId, fromDate, toDate, halfDay?, reason }` | leave:apply. Counts working days only (weekly offs, roster days off and holidays excluded); refuses overlaps, too little balance, dates before joining or more than 60 days back, and requests across two leave years |
+| POST | `/leave/requests/:id/decision`; `/cancel` | decision: leave:approve over the employee, never your own. Approval re-checks the balance and writes a ledger entry. Cancel: the owner (pending, or approved and not yet started) or leave:manage (any approved) |
+| GET | `/approvals` (`status, type, page, pageSize`), `/approvals/summary` | leave:approve and/or attendance:approve: one inbox for leave and corrections from the people you may decide for |
+
+Leave balances are a ledger (`leaveledgers`): monthly or yearly credits created on demand and idempotently, carry-forward up to each type's limit, used and reversed days, and manual adjustments. The leave year starts in the company's financial-year start month (April by default). Tracking starts in the leave year the system went live; earlier balances come from HR as opening adjustments.
+
+### Holidays, shifts and rosters
+| Method | Path | Permission |
+|---|---|---|
+| GET | `/holidays?year&centreId` | holiday:read |
+| POST/PUT/DELETE | `/holidays`, `/holidays/:id` | holiday:manage (organization-wide) |
+| GET/POST/PUT/PATCH | `/shifts`, `/shifts/:id`, `/shifts/:id/active` | list: shift:manage or attendance:read; changes: shift:manage (organization-wide). A shift ending earlier than it starts runs past midnight |
+| GET/PUT | `/shifts/roster` (`centreId, weekStart`) `{ entries: [{ employeeId, date, value }] }` | shift:manage over each employee. `value` is a shift id, `OFF` or `DEFAULT` |
+| PUT | `/shifts/default/:employeeId` `{ shiftId }` | shift:manage over the employee |
+
+Which hours apply to a person on a date: the roster entry for that date (a shift, or a day off), then their default shift, then the centre's hours and weekly offs. Attendance days, lateness, leave day counts and the monthly view all follow this.
+
+### Documents and custom fields
+| Method | Path | Permission |
+|---|---|---|
+| GET/POST/PUT/PATCH | `/document-types`, `/document-types/:id`, `/document-types/:id/active` | list: any document permission; changes: document:manage |
+| GET | `/employees/:id/documents` | document:read over the employee. Returns the files and the mandatory types still missing |
+| POST | `/employees/:id/documents` (multipart: `file`, `documentTypeId`, `title?`, `expiryDate?`) | document:upload over the employee (yourself, or people you manage). 8 MB; PDF, JPEG, PNG, WebP or .docx, recognised by their first bytes, not their names |
+| GET | `/documents/:docId/file` | document:read. Always a download; every download is audited |
+| POST | `/documents/:docId/verify` `{ status: VERIFIED or REJECTED, reason }` | document:verify over the employee, never your own document |
+| DELETE | `/documents/:docId` | the uploader while unverified, or document:manage. Marks it deleted; the file is kept |
+| GET/POST/PUT/PATCH | `/custom-fields`, `/custom-fields/:id`, `/custom-fields/:id/active` | list: employee:read; changes: custom_field:manage. Key and type never change |
+
+`customFields` on employee create and update is an object of values by field key (`null` clears one). Values are checked against the field type, required fields are enforced on hiring, and restricted fields need employee:read_sensitive to read or change.
 
 Planned modules add endpoints in later phases; this file is updated with each.

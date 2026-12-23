@@ -64,6 +64,8 @@ export interface EmployeeDto {
   hasLogin: boolean;
   createdAt: string;
   missingForPayroll: string[];
+  /** Values of the organization's custom fields, by field key. */
+  customFields: Record<string, string | number | boolean | null>;
   sensitive: EmployeeSensitiveDto;
   employment: EmploymentDto | null;
   permissions: { update: boolean; archive: boolean; transfer: boolean; revealSensitive: boolean };

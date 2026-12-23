@@ -25,27 +25,27 @@ Status: **Done** = built and tested. **Next** = next phase. **Planned** = later.
 | Auto employee code | yes | yes | yes | **Done** (ONC-001) |
 | Centre / department / post structure | yes | location, dept | company, branch, dept | **Done**, departments per centre, posts per department |
 | Org chart | yes | yes | yes | Built |
-| Custom fields and forms | yes | limited | yes (no code) | Next |
-| Documents, letters, e-sign | yes | partial | attachments | Planned |
+| Custom fields and forms | yes | limited | yes (no code) | Fields built (text, number, date, dropdown, yes/no; required and restricted); custom forms and sections beyond that Planned |
+| Documents, letters, e-sign | yes | partial | attachments | Documents built (types, upload, verify, expiry flags); letters and e-sign Planned |
 | Bulk import/export | yes | yes | yes | Import built (CSV); export next |
 | Employee self-service and manager self-service | yes | yes | yes | After Super Admin screens |
 | Roles, scoped permissions, audit trail | yes | basic | yes | **Done** |
-| Workflow engine (multi-level approvals, no code) | yes | basic | yes | Planned (Phase 5) |
+| Workflow engine (multi-level approvals, no code) | yes | basic | yes | Single-level approval by scope built (leave, corrections); the multi-level builder is Planned |
 
 ## Time and attendance
 
 | Capability | Darwinbox | Kredily | Frappe HR | PeopleOS |
 |---|---|---|---|---|
-| Mobile check-in with geofence / geotag, selfie | yes | yes | check-in log | Next (**confirmed**) |
-| Manual marking and regularisation with approval | yes | yes | Attendance Request | Manual marking built; regularisation requests with approval arrive with the approvals module |
+| Mobile check-in with geofence / geotag, selfie | yes | yes | check-in log | Built for the browser (geofence, selfie, night shifts); the phone app is next |
+| Manual marking and regularisation with approval | yes | yes | Attendance Request | Built: manual marking, and correction requests approved by the manager or HR |
 | Biometric / device integration | yes | yes | via integration | Planned |
-| Shifts, rosters, rotating and night shifts | yes | basic | Shift Type / Assignment | Planned (hospitals need 24x7) |
+| Shifts, rosters, rotating and night shifts | yes | basic | Shift Type / Assignment | Built: shifts (including past midnight), default shift, weekly roster. Rotation patterns and swap requests Planned |
 | Late, early, half-day, overtime, comp-off rules | yes | yes | yes | Planned |
-| Holiday calendars per location | yes | yes | Holiday List | Planned (per centre) |
+| Holiday calendars per location | yes | yes | Holiday List | Built (company-wide or per centre) |
 
 ## Leave
 
-Leave types and policies by category and location, accrual, carry-forward, encashment, half-day, sandwich rules, team calendar, comp-off. All three products have these; **Planned** with attendance because LOP depends on both.
+Leave types and policies by category and location, accrual, carry-forward, encashment, half-day, sandwich rules, team calendar, comp-off. Built: types, monthly or yearly credit, pro-rating, carry-forward, half days, ledger balances, requests and approval, HR adjustments. Planned: encashment, sandwich rules, comp-off, a team leave calendar, leave on payslips (with payroll).
 
 ## Payroll (India)
 
@@ -70,8 +70,8 @@ Salary structures, CTC breakup, monthly run with preview and approval, LOP from 
 
 ## Recommended order from here
 
-1. **Finish people foundation** (small): org chart view, custom fields, bulk import of employees, documents.
-2. **Attendance** (geolocation + manual + shifts + holidays) **together with Leave and approvals**, then the **mobile app** for check-in.
+1. **People foundation**: done except export.
+2. **Attendance, leave, approvals** on the website: done. Next: the **mobile app** for check-in and leave, and the multi-level approval builder.
 3. **Payroll** with a finance reviewer.
 4. Recruitment, onboarding/offboarding, expenses, assets, performance, helpdesk, reports.
 5. **Kredily migration** rehearsal using the bulk import built in step 1.

@@ -42,6 +42,29 @@ export const PERMISSION_CATALOG = {
     "attendance:punch": "Punch in and out for yourself",
     "attendance:read": "View attendance records",
     "attendance:manage": "Mark or correct attendance for other people",
+    "attendance:approve": "Approve or reject attendance correction requests",
+  },
+  leave: {
+    "leave:apply": "Apply for leave and see your own balances",
+    "leave:read": "View other people's leave requests and balances",
+    "leave:approve": "Approve or reject leave requests",
+    "leave:manage": "Set up leave types, adjust balances and cancel approved leave",
+  },
+  document: {
+    "document:read": "View employee documents",
+    "document:upload": "Upload documents for yourself, or for people you manage",
+    "document:verify": "Verify or reject uploaded documents",
+    "document:manage": "Set up document types and delete any document",
+  },
+  custom_field: {
+    "custom_field:manage": "Create and edit custom employee fields",
+  },
+  shift: {
+    "shift:manage": "Create shifts, assign default shifts and plan rosters",
+  },
+  holiday: {
+    "holiday:read": "View the holiday calendar",
+    "holiday:manage": "Create, edit and delete holidays",
   },
   user: {
     "user:read": "View user accounts and login history",

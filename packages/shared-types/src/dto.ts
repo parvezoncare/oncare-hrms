@@ -71,6 +71,7 @@ export interface CentreDto {
   fullDayMinutes: number;
   halfDayMinutes: number;
   weeklyOffs: number[];
+  requireSelfie: boolean;
   isActive: boolean;
 }
 

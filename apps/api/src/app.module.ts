@@ -4,15 +4,21 @@ import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
 import { LoggerModule } from "nestjs-pino";
 import { AccessModule } from "./access/access.module";
 import { AttendanceModule } from "./attendance/attendance.module";
+import { ApprovalsModule } from "./approvals/approvals.module";
 import { AuditModule } from "./audit/audit.module";
 import { AuthGuard } from "./auth/auth.guard";
 import { AuthModule } from "./auth/auth.module";
+import { DocumentsModule } from "./documents/documents.module";
 import { EmailModule } from "./email/email.module";
 import { EmployeesModule } from "./employees/employees.module";
 import { ENV, loadEnv } from "./config/env";
 import { HealthController } from "./health/health.controller";
+import { HolidaysModule } from "./holidays/holidays.module";
 import { InfraModule } from "./infra/infra.module";
+import { LeaveModule } from "./leave/leave.module";
 import { OrgModule } from "./org/org.module";
+import { ShiftsModule } from "./shifts/shifts.module";
+import { StorageModule } from "./storage/storage.module";
 import { SystemModule } from "./system/system.module";
 import { UsersModule } from "./users/users.module";
 
@@ -38,13 +44,19 @@ const env = loadEnv();
     ThrottlerModule.forRoot([{ name: "default", ttl: 60_000, limit: env.RATE_LIMIT_PER_MINUTE }]),
     InfraModule,
     EmailModule,
+    StorageModule,
     AccessModule,
     AuditModule,
     AuthModule,
     OrgModule,
     UsersModule,
     EmployeesModule,
+    HolidaysModule,
+    ShiftsModule,
+    DocumentsModule,
     AttendanceModule,
+    LeaveModule,
+    ApprovalsModule,
     SystemModule,
   ],
   controllers: [HealthController],

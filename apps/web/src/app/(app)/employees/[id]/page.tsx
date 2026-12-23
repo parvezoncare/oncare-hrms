@@ -13,6 +13,8 @@ import { employeeTransferSchema, employeeUpdateSchema } from "@peopleos/validati
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { ErrorState } from "@/components/common/page";
 import { EmployeeFormSections, applyServerErrors, editDefaults, useEmployeeForm } from "@/components/employees/employee-form";
+import { CustomFieldValues } from "@/components/employees/custom-fields";
+import { EmployeeDocuments } from "@/components/employees/employee-documents";
 import { EmploymentFields } from "@/components/employees/employment-fields";
 import { EMPLOYMENT_TYPE_LABEL, GENDER_OPTIONS, MARITAL_OPTIONS, STATUS_LABEL, fullName } from "@/components/employees/options";
 import { Button } from "@/components/ui/button";
@@ -24,7 +26,7 @@ import { useAuth } from "@/lib/auth";
 import { cn, initials } from "@/lib/utils";
 import { TempPasswordDialog } from "../../admin/users/temp-password-dialog";
 
-type Tab = "overview" | "employment" | "statutory";
+type Tab = "overview" | "employment" | "documents" | "statutory";
 const labelOf = (opts: { value: string; label: string }[], v: string | null) => opts.find((o) => o.value === v)?.label ?? "—";
 const date = (v: string | null) => (v ? new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(`${v}T00:00:00`)) : "—");
 
@@ -92,6 +94,7 @@ export default function EmployeeProfilePage() {
   const tabs: { key: Tab; label: string }[] = [
     { key: "overview", label: "Overview" },
     { key: "employment", label: "Employment" },
+    ...(can("document:read") ? [{ key: "documents" as const, label: "Documents" }] : []),
     { key: "statutory", label: "Statutory & bank" },
   ];
 
@@ -206,8 +209,11 @@ export default function EmployeeProfilePage() {
               </dl>
             </CardContent>
           </Card>
+          <CustomFieldValues values={e.customFields} />
         </div>
       )}
+
+      {tab === "documents" && <EmployeeDocuments employeeId={id} />}
 
       {tab === "employment" && (
         <div className="space-y-6">

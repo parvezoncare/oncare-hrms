@@ -31,6 +31,8 @@ export default defineConfig({
     screenshot: "only-on-failure",
     // Uses the Chrome already installed on the machine; no browser download needed.
     channel: process.env.E2E_BROWSER_CHANNEL ?? "chrome",
+    // A fake camera, so the selfie step can be tested without hardware or a permission prompt.
+    launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] },
   },
   projects: [{ name: "desktop", use: { ...devices["Desktop Chrome"], channel: process.env.E2E_BROWSER_CHANNEL ?? "chrome" } }],
   webServer: [

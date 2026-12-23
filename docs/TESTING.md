@@ -22,6 +22,7 @@ API tests refuse to run unless `TEST_MONGODB_URI` contains `peopleos_test`, and 
 Build the API first (`pnpm --filter @peopleos/api build`), then in `apps/web`: `pnpm exec playwright test`. It wipes `peopleos_test`, seeds a Super Admin via the real seed script, starts the API on 4100 and Next on 3100, and runs files in order (state carries between files, so run the whole suite). Stale servers on 4100/3100 from an aborted run must be stopped first.
 
 ## Coverage today
+- Attendance: geofence, selfie, night shifts, centre policy, roster-aware days, manual corrections and correction requests; holidays; shifts and rosters; leave types, accrual, carry-forward, requests, approvals, cancellation and the approvals inbox; documents (type checks, scope, verification, audit); custom fields (types, required, restricted).
 
 - Auth: login, lockout, unknown-vs-wrong-password parity, cookie vs bearer, CSRF, refresh rotation and theft detection, revocation timing, temp-password flow, MFA (including replay, lockout, token audience confusion).
 - Authorization: cross-centre and cross-entity isolation, 404-vs-403, permission gate, privilege escalation, last Super Admin, immediate effect of role changes.

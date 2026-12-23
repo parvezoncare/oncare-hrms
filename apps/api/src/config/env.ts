@@ -10,6 +10,8 @@ const schema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   MONGODB_URI: z.string().min(1, "MONGODB_URI is required (mongodb://...)"),
   REDIS_URL: z.string().optional(),
+  /** Where uploaded files (selfies, documents) are kept. Defaults to <repo>/storage. Use a persistent, private volume in production. */
+  STORAGE_DIR: z.string().optional(),
   API_PORT: z.coerce.number().int().default(4000),
   WEB_ORIGIN: z.string().url().default("http://localhost:3000"),
   /** Extra allowed browser origins (comma-separated), e.g. a staging web host. */

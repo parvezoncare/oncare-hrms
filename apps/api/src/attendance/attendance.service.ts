@@ -26,13 +26,19 @@ import { AuditService, diff } from "../audit/audit.service";
 import { AppError } from "../common/app-error";
 import type { AuthContext, RequestMeta } from "../common/auth-context";
 import { EmployeesService } from "../employees/employees.service";
+import { HolidaysService } from "../holidays/holidays.service";
+import { ShiftsService } from "../shifts/shifts.service";
 import { DB, type Db } from "../infra/infra.module";
+import { StorageService } from "../storage/storage.service";
 
 /** Two punches closer together than this are treated as an accidental double tap. */
 const COOLDOWN_SECONDS = 30;
 /** A position less precise than this cannot prove the person is inside the geofence. */
 const MAX_ACCURACY_M = 200;
 const TEAM_LIMIT = 5000;
+/** A punch-in older than this is treated as a forgotten punch-out, so the next punch starts a new day. */
+const OPEN_SHIFT_HOURS = 18;
+const MAX_SELFIE_BYTES = 300_000;
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
@@ -41,9 +47,10 @@ export const policyOf = (c: Pick<CentreRow, "workStart" | "workEnd" | "graceMinu
     ? { workStart: c.workStart, workEnd: c.workEnd, graceMinutes: c.graceMinutes, fullDayMinutes: c.fullDayMinutes, halfDayMinutes: c.halfDayMinutes, weeklyOffs: c.weeklyOffs }
     : DEFAULT_POLICY;
 
-function dayDto(date: string, row: AttendanceDayRow | null | undefined, implied: AttendanceDayDto["status"], recorded = !!row): AttendanceDayDto {
+function dayDto(date: string, row: AttendanceDayRow | null | undefined, implied: AttendanceDayDto["status"], recorded = !!row, label: string | null = null): AttendanceDayDto {
   return {
     date,
+    label,
     status: row?.status ?? implied,
     recorded: !!row && recorded,
     firstIn: iso(row?.firstIn ?? null),
@@ -64,6 +71,9 @@ export class AttendanceService {
     private readonly access: AccessService,
     private readonly audit: AuditService,
     private readonly employees: EmployeesService,
+    private readonly storage: StorageService,
+    private readonly holidays: HolidaysService,
+    private readonly shifts: ShiftsService,
   ) {}
 
   // ------------------------------------------------------------------ helpers
@@ -91,7 +101,9 @@ export class AttendanceService {
     if (existing?.source === "MANUAL") return existing;
     // Manual punches are HR's record of a correction; the day is derived from real punches only.
     const events = await this.db.attendanceEvent.findMany({ where: { employeeId, date, source: { $ne: "MANUAL" } }, orderBy: { at: "asc" }, tx });
-    const d = deriveDay(events, policyOf(centre), date);
+    const employee = await this.db.employee.findByIdOrThrow(employeeId, tx);
+    const resolver = await this.shifts.resolver([employee], new Map([[employeeId, centre]]), date, date, tx);
+    const d = deriveDay(events, resolver.policyFor(employeeId, date), date);
     const data = { status: d.status, firstIn: d.firstIn, lastOut: d.lastOut, workedMinutes: d.workedMinutes, open: d.open, late: d.late, lateMinutes: d.lateMinutes, centreId: centre.id, source: "AUTO" };
     if (existing) return this.db.attendanceDay.update({ where: { id: existing.id }, data, tx });
     return this.db.attendanceDay.create({ data: { organizationId, employeeId, date, ...data }, tx });
@@ -102,15 +114,15 @@ export class AttendanceService {
   async punch(auth: AuthContext, input: PunchInput) {
     const { employee, centre } = await this.self(auth);
     const now = new Date();
-    const date = istDateKey(now);
 
-    const last = await this.db.attendanceEvent.findFirst({ where: { employeeId: employee.id }, orderBy: [{ at: "desc" }, { id: "desc" }] });
+    const last = await this.db.attendanceEvent.findFirst({ where: { employeeId: employee.id, source: { $ne: "MANUAL" } }, orderBy: [{ at: "desc" }, { id: "desc" }] });
     if (last && now.getTime() - last.at.getTime() < COOLDOWN_SECONDS * 1000) {
       throw AppError.conflict("TOO_SOON", `You punched a moment ago. Wait ${COOLDOWN_SECONDS} seconds before punching again.`);
     }
-    const todays = await this.db.attendanceEvent.findMany({ where: { employeeId: employee.id, date, source: { $ne: "MANUAL" } }, orderBy: { at: "asc" } });
-    const type = todays.length && todays[todays.length - 1]!.type === "IN" ? "OUT" : "IN";
-
+    // An open punch-in closes with this punch, even after midnight (night shifts); the OUT belongs to the day of the IN.
+    const closing = !!last && last.type === "IN" && now.getTime() - last.at.getTime() < OPEN_SHIFT_HOURS * 3_600_000;
+    const type = closing ? "OUT" : "IN";
+    const date = closing ? last!.date : istDateKey(now);
     // ---- geofence: when the centre has coordinates, the punch must prove it is there.
     let distanceM: number | null = null;
     let within: boolean | null = null;
@@ -131,6 +143,19 @@ export class AttendanceService {
       }
     }
 
+    // ---- selfie: required at some centres, accepted everywhere. Stored privately, never in the database.
+    let selfieKey: string | null = null;
+    if (input.selfie) {
+      const bytes = Buffer.from(input.selfie.slice("data:image/jpeg;base64,".length), "base64");
+      if (bytes.length < 1000 || bytes.length > MAX_SELFIE_BYTES || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
+        throw new AppError("SELFIE_INVALID", "That selfie could not be read. Take it again.", 422);
+      }
+      selfieKey = await this.storage.put("selfies", "jpg", bytes);
+    } else if (centre.requireSelfie) {
+      throw new AppError("SELFIE_REQUIRED", `${centre.name} needs a selfie with each punch. Allow the camera and try again.`, 422);
+    }
+
+    try {
     await this.db.transaction(async (tx) => {
       await this.db.attendanceEvent.create({
         data: {
@@ -138,6 +163,7 @@ export class AttendanceService {
           employeeId: employee.id,
           centreId: centre.id,
           date,
+          selfieKey,
           type,
           at: now,
           source: input.source,
@@ -151,13 +177,42 @@ export class AttendanceService {
       });
       await this.refreshDay(employee.id, centre, date, auth.organizationId, tx);
     });
+    } catch (e) {
+      if (selfieKey) await this.storage.remove(selfieKey).catch(() => undefined);
+      throw e;
+    }
     return this.today(auth);
   }
 
+  /** Punches of one person for one date (their own, or anyone the caller may read), with whether each has a selfie. */
+  async eventsFor(auth: AuthContext, employeeId: string, date: string) {
+    await this.assertCanSee(auth, employeeId);
+    const events = await this.db.attendanceEvent.findMany({ where: { employeeId, date }, orderBy: { at: "asc" } });
+    return { date, items: events.map((e) => ({ id: e.id, type: e.type, at: e.at.toISOString(), source: e.source, withinGeofence: e.withinGeofence, distanceM: e.distanceM, hasSelfie: !!e.selfieKey, note: e.note })) };
+  }
+
+  /** The selfie bytes of one punch, for the person themselves or someone with attendance:read over them. */
+  async selfie(auth: AuthContext, eventId: string): Promise<Buffer> {
+    const event = await this.db.attendanceEvent.findFirst({ where: { id: eventId, organizationId: auth.organizationId } });
+    if (!event || !event.selfieKey) throw AppError.notFound("Selfie");
+    await this.assertCanSee(auth, event.employeeId);
+    return this.storage.get(event.selfieKey);
+  }
+
+  private async assertCanSee(auth: AuthContext, employeeId: string) {
+    if (auth.employeeId === employeeId) return;
+    const employee = await this.db.employee.findFirst({ where: { id: employeeId, organizationId: auth.organizationId, deletedAt: null } });
+    if (!employee) throw AppError.notFound("Employee");
+    this.access.assertVisible(auth, "attendance:read", await this.employees.contextFor(employeeId), "Employee");
+  }
+
   async today(auth: AuthContext): Promise<AttendanceTodayDto> {
-    const date = istDateKey(new Date());
+    let date = istDateKey(new Date());
     if (!auth.employeeId) return { date, employeeLinked: false, nextAction: "IN", day: null, events: [], centre: null };
     const { employee, centre } = await this.self(auth);
+    // Someone still punched in from before midnight (a night shift) is shown on the day they came in.
+    const last = await this.db.attendanceEvent.findFirst({ where: { employeeId: employee.id, source: { $ne: "MANUAL" } }, orderBy: [{ at: "desc" }, { id: "desc" }] });
+    if (last && last.type === "IN" && Date.now() - last.at.getTime() < OPEN_SHIFT_HOURS * 3_600_000) date = last.date;
     const events = await this.db.attendanceEvent.findMany({ where: { employeeId: employee.id, date, source: { $ne: "MANUAL" } }, orderBy: { at: "asc" } });
     const day = await this.db.attendanceDay.findFirst({ where: { employeeId: employee.id, date } });
     return {
@@ -165,8 +220,8 @@ export class AttendanceService {
       employeeLinked: true,
       nextAction: events.length && events[events.length - 1]!.type === "IN" ? "OUT" : "IN",
       day: day ? dayDto(date, day, null) : null,
-      events: events.map((e: AttendanceEventRow) => ({ id: e.id, type: e.type, at: e.at.toISOString(), source: e.source, withinGeofence: e.withinGeofence, distanceM: e.distanceM })),
-      centre: { id: centre.id, name: centre.name, geofence: centre.latitude !== null && centre.longitude !== null, radiusM: centre.geofenceRadiusM, workStart: centre.workStart, workEnd: centre.workEnd },
+      events: events.map((e: AttendanceEventRow) => ({ id: e.id, type: e.type, at: e.at.toISOString(), source: e.source, withinGeofence: e.withinGeofence, distanceM: e.distanceM, hasSelfie: !!e.selfieKey })),
+      centre: { id: centre.id, name: centre.name, geofence: centre.latitude !== null && centre.longitude !== null, radiusM: centre.geofenceRadiusM, workStart: centre.workStart, workEnd: centre.workEnd, requireSelfie: centre.requireSelfie },
     };
   }
 
@@ -178,18 +233,30 @@ export class AttendanceService {
   private async monthFor(employeeId: string, month: string): Promise<AttendanceMonthDto> {
     const employee = await this.db.employee.findByIdOrThrow(employeeId);
     const centre = await this.centreOfEmployee(employeeId);
-    const policy = policyOf(centre);
     const { from, to } = monthRange(month);
+    const resolver = await this.shifts.resolver([employee], new Map(centre ? [[employeeId, centre]] : []), from, to);
     const rows = await this.db.attendanceDay.findMany({ where: { employeeId, date: { $gte: from, $lte: to } } });
     const byDate = new Map(rows.map((r) => [r.date, r]));
     const today = istDateKey(new Date());
     const joined = istDateKey(employee.dateOfJoining);
+    const calendar = await this.holidays.calendar(employee.organizationId, from, to);
+    // Approved leave shows as LEAVE on days the person did not punch.
+    const leaves = await this.db.leaveRequest.findMany({ where: { employeeId, status: "APPROVED", fromDate: { $lte: to }, toDate: { $gte: from } } });
+    const leaveTypes = new Map((leaves.length ? await this.db.leaveType.findMany({ where: { id: { $in: [...new Set(leaves.map((l) => l.leaveTypeId))] } } }) : []).map((t) => [t.id, t.name]));
+    const leaveOn = (date: string) => {
+      const l = leaves.find((x) => x.fromDate <= date && date <= x.toDate);
+      return l ? `${leaveTypes.get(l.leaveTypeId) ?? "Leave"}${l.halfDay ? " (half day)" : ""}` : null;
+    };
 
     const days = datesBetween(from, to).map((date): AttendanceDayDto => {
       const row = byDate.get(date);
       if (row) return dayDto(date, row, null);
+      const onLeave = date >= joined ? leaveOn(date) : null;
+      if (onLeave) return dayDto(date, null, "LEAVE", false, onLeave);
       if (date < joined || date > today) return dayDto(date, null, null);
-      if (policy.weeklyOffs.includes(weekdayOf(date))) return dayDto(date, null, "WEEKLY_OFF", false);
+      const holiday = centre ? calendar.nameOn(date, centre.id) : null;
+      if (holiday) return dayDto(date, null, "HOLIDAY", false, holiday);
+      if (resolver.isWeeklyOff(employeeId, date)) return dayDto(date, null, "WEEKLY_OFF", false);
       if (date === today) return dayDto(date, null, null);
       return dayDto(date, null, "ABSENT", false);
     });
@@ -224,7 +291,7 @@ export class AttendanceService {
   async team(auth: AuthContext, q: TeamQuery): Promise<TeamAttendanceDto> {
     const date = q.date ?? istDateKey(new Date());
     const today = istDateKey(new Date());
-    if (date > today) throw AppError.badRequest("DATE_IN_FUTURE", "Attendance for a future date does not exist yet.");
+    // A future date is allowed: it shows who is already on leave, on a holiday or on a weekly off.
 
     const and: Record<string, unknown>[] = [
       { organizationId: auth.organizationId, deletedAt: null, status: { $in: ["ACTIVE", "ON_NOTICE"] }, dateOfJoining: { $lte: istInstant(date, "23:59") } },
@@ -252,15 +319,28 @@ export class AttendanceService {
     const postById = new Map(posts.map((p) => [p.id, p]));
     const employmentOf = new Map(employments.map((e) => [e.employeeId, e]));
     const dayOf = new Map(days.map((d) => [d.employeeId, d]));
+    const calendar = await this.holidays.calendar(auth.organizationId, date, date);
+    const resolver = await this.shifts.resolver(people, new Map(people.flatMap((p) => { const c = centreById.get(employmentOf.get(p.id)?.centreId ?? ""); return c ? [[p.id, c] as const] : []; })), date, date);
+    const leaves = ids.length ? await this.db.leaveRequest.findMany({ where: { employeeId: { $in: ids }, status: "APPROVED", fromDate: { $lte: date }, toDate: { $gte: date } } }) : [];
+    const leaveOf = new Map(leaves.map((l) => [l.employeeId, l]));
+    const leaveTypeNames = new Map((leaves.length ? await this.db.leaveType.findMany({ where: { id: { $in: [...new Set(leaves.map((l) => l.leaveTypeId))] } } }) : []).map((t) => [t.id, t.name]));
 
     const rows: TeamAttendanceRowDto[] = people.map((p) => {
       const emp = employmentOf.get(p.id);
       const centre = emp ? centreById.get(emp.centreId) : undefined;
       const row = dayOf.get(p.id);
       let status: RosterStatus;
+      let label: string | null = null;
+      const leave = leaveOf.get(p.id);
       if (row) status = row.status;
-      else if (centre && policyOf(centre).weeklyOffs.includes(weekdayOf(date))) status = "WEEKLY_OFF";
-      else status = date === today ? "NOT_MARKED" : "ABSENT";
+      else if (leave) {
+        status = "LEAVE";
+        label = `${leaveTypeNames.get(leave.leaveTypeId) ?? "Leave"}${leave.halfDay ? " (half day)" : ""}`;
+      } else if (centre && calendar.isHoliday(date, centre.id)) {
+        status = "HOLIDAY";
+        label = calendar.nameOn(date, centre.id);
+      } else if (resolver.isWeeklyOff(p.id, date)) status = "WEEKLY_OFF";
+      else status = date >= today ? "NOT_MARKED" : "ABSENT";
       return {
         employee: {
           id: p.id,
@@ -271,6 +351,7 @@ export class AttendanceService {
           centre: centre?.name ?? null,
         },
         status,
+        label,
         firstIn: iso(row?.firstIn ?? null),
         lastOut: iso(row?.lastOut ?? null),
         workedMinutes: row?.workedMinutes ?? 0,
@@ -300,10 +381,10 @@ export class AttendanceService {
 
   // ------------------------------------------------------------ manual corrections
 
-  private async loadTarget(auth: AuthContext, employeeId: string, date: string, tx?: Tx) {
+  private async loadTarget(auth: AuthContext, employeeId: string, date: string, tx?: Tx, permission: "attendance:manage" | "attendance:approve" = "attendance:manage") {
     const employee = await this.db.employee.findFirst({ where: { id: employeeId, organizationId: auth.organizationId, deletedAt: null }, tx });
     if (!employee) throw AppError.notFound("Employee");
-    this.access.assertVisible(auth, "attendance:manage", await this.employees.contextFor(employeeId, tx), "Employee");
+    this.access.assertVisible(auth, permission, await this.employees.contextFor(employeeId, tx), "Employee");
     if (date > istDateKey(new Date())) throw AppError.badRequest("DATE_IN_FUTURE", "You cannot mark attendance for a future date.");
     if (date < istDateKey(employee.dateOfJoining)) throw AppError.badRequest("BEFORE_JOINING", "That date is before the employee joined.");
     const centre = await this.centreOfEmployee(employeeId, tx);
@@ -313,9 +394,18 @@ export class AttendanceService {
 
   /** Sets a day by hand (for a forgotten punch, a site visit, a correction). Punches stay as recorded. */
   async setManual(auth: AuthContext, employeeId: string, date: string, input: ManualDayInput, meta: RequestMeta) {
-    await this.db.transaction(async (tx) => {
-      const { centre } = await this.loadTarget(auth, employeeId, date, tx);
-      const policy = policyOf(centre);
+    await this.db.transaction((tx) => this.manualWithin(tx, auth, employeeId, date, input, meta, "attendance:manage"));
+    return this.dayFor(employeeId, date);
+  }
+
+  /**
+   * Writes a manual day inside the caller's transaction. Used by HR directly and, with
+   * `attendance:approve`, when a manager approves an employee's correction request.
+   */
+  async manualWithin(tx: Tx, auth: AuthContext, employeeId: string, date: string, input: ManualDayInput, meta: RequestMeta, permission: "attendance:manage" | "attendance:approve") {
+    {
+      const { employee, centre } = await this.loadTarget(auth, employeeId, date, tx, permission);
+      const policy = (await this.shifts.resolver([employee], new Map([[employeeId, centre]]), date, date, tx)).policyFor(employeeId, date);
       const before = await this.db.attendanceDay.findFirst({ where: { employeeId, date }, tx });
       const present = input.status === "PRESENT" || input.status === "HALF_DAY";
       if (!present && (input.inTime || input.outTime)) throw AppError.badRequest("TIMES_NOT_ALLOWED", "In and out times only apply to a present or half day.");
@@ -363,8 +453,7 @@ export class AttendanceService {
         },
         tx,
       );
-    });
-    return this.dayFor(employeeId, date);
+    }
   }
 
   /** Drops a manual entry and goes back to what the punches say (or to no record if there are none). */

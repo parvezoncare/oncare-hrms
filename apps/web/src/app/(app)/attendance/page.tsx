@@ -1,13 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { AttendanceDayDto } from "@peopleos/shared-types";
+import { CorrectionDialog } from "@/components/attendance/correction-dialog";
 import { PunchCard } from "@/components/attendance/punch-card";
 import { STATUS_META, hours, longDate, monthLabel, shiftMonth, timeIst, todayIst } from "@/components/attendance/format";
 import { ErrorState, PageHeader } from "@/components/common/page";
 import { Button } from "@/components/ui/button";
+import { REQUEST_STATUS } from "@/components/leave/status";
 import { Badge, Card, Skeleton } from "@/components/ui/card";
 import { api, errorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -28,7 +30,14 @@ function describe(d: AttendanceDayDto): string {
 }
 
 export default function MyAttendancePage() {
+  const qc = useQueryClient();
   const [month, setMonth] = useState(todayIst().slice(0, 7));
+  const [correcting, setCorrecting] = useState<string | null>(null);
+  const corrections = useQuery({ queryKey: ["attendance", "corrections"], queryFn: () => api.regularizations.mine({ pageSize: 5 }) });
+  const withdraw = useMutation({
+    mutationFn: (id: string) => api.regularizations.cancel(id),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["attendance"] }),
+  });
   const data = useQuery({ queryKey: ["attendance", "me", month], queryFn: () => api.attendance.me({ month }), placeholderData: (p) => p });
   const thisMonth = todayIst().slice(0, 7);
 
@@ -50,11 +59,16 @@ export default function MyAttendancePage() {
               <ChevronRight />
             </Button>
           </div>
-          {month !== thisMonth && (
-            <Button variant="secondary" size="sm" onClick={() => setMonth(thisMonth)}>
-              This month
+          <div className="flex items-center gap-2">
+            {month !== thisMonth && (
+              <Button variant="secondary" size="sm" onClick={() => setMonth(thisMonth)}>
+                This month
+              </Button>
+            )}
+            <Button variant="secondary" size="sm" onClick={() => setCorrecting(todayIst())}>
+              Request a correction
             </Button>
-          )}
+          </div>
         </div>
 
         {data.isError ? (
@@ -95,6 +109,8 @@ export default function MyAttendancePage() {
                     key={d.date}
                     role="gridcell"
                     tabIndex={0}
+                    onClick={() => d.date <= todayIst() && d.status !== null && setCorrecting(d.date)}
+                    onKeyDown={(e) => e.key === "Enter" && d.date <= todayIst() && d.status !== null && setCorrecting(d.date)}
                     title={describe(d)}
                     aria-label={describe(d)}
                     className={cn(
@@ -110,10 +126,37 @@ export default function MyAttendancePage() {
                 );
               })}
             </div>
-            <p className="text-xs text-subtle">P present · ½ half day · A absent · WO weekly off · H holiday · L leave. Days with a purple outline were set by HR. Hover or focus a day for details.</p>
+            <p className="text-xs text-subtle">P present · ½ half day · A absent · WO weekly off · H holiday · L leave. Days with a purple outline were set by HR. Hover or focus a day for details, or select a day to ask for a correction.</p>
           </div>
         )}
       </Card>
+      {corrections.data && corrections.data.items.length > 0 && (
+        <Card>
+          <h2 className="border-b border-border px-4 py-3 text-sm font-semibold">My correction requests</h2>
+          <ul className="divide-y divide-border">
+            {corrections.data.items.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-[13px]">
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium">
+                    {longDate(c.date)} · {c.requestedStatus === "PRESENT" ? "Present" : "Half day"}
+                  </p>
+                  <p className="truncate text-xs text-subtle" title={c.reason}>
+                    {c.reason}
+                    {c.decisionNote ? ` · ${c.decisionNote}` : ""}
+                  </p>
+                </div>
+                <Badge tone={REQUEST_STATUS[c.status].tone}>{REQUEST_STATUS[c.status].label}</Badge>
+                {c.can.cancel && (
+                  <Button variant="ghost" size="sm" loading={withdraw.isPending && withdraw.variables === c.id} onClick={() => withdraw.mutate(c.id)}>
+                    Withdraw
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+      {correcting && <CorrectionDialog date={correcting} onClose={() => setCorrecting(null)} />}
     </div>
   );
 }

@@ -1,0 +1,147 @@
+import { Inject, Injectable } from "@nestjs/common";
+import type { RegularizationRow } from "@peopleos/database";
+import { istDateKey } from "@peopleos/business-rules";
+import type { DecisionInput, RegularizationInput } from "@peopleos/validation";
+import type { RegularizationDto } from "@peopleos/shared-types";
+import { AccessService } from "../access/access.service";
+import { AuditService } from "../audit/audit.service";
+import { AppError } from "../common/app-error";
+import type { AuthContext, RequestMeta } from "../common/auth-context";
+import { EmployeesService } from "../employees/employees.service";
+import { DB, type Db } from "../infra/infra.module";
+import { page } from "../org/list";
+import { AttendanceService } from "./attendance.service";
+
+/** How far back an employee may ask for a correction. Older days need HR to mark them directly. */
+const WINDOW_DAYS = 30;
+const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * "I forgot to punch" and similar: the employee asks for one day to be counted as present or half
+ * day, and a manager or HR approves. Approval writes the same manual entry HR could have made,
+ * with the request's reason and the approver's name in the audit log.
+ */
+@Injectable()
+export class RegularizationService {
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    private readonly access: AccessService,
+    private readonly audit: AuditService,
+    private readonly employees: EmployeesService,
+    private readonly attendance: AttendanceService,
+  ) {}
+
+  async request(auth: AuthContext, input: RegularizationInput, meta: RequestMeta): Promise<RegularizationDto> {
+    if (!auth.employeeId) throw AppError.conflict("NO_EMPLOYEE_PROFILE", "Your login is not linked to an employee record.");
+    const employee = await this.db.employee.findFirst({ where: { id: auth.employeeId, organizationId: auth.organizationId, deletedAt: null } });
+    if (!employee) throw AppError.notFound("Employee");
+    const today = istDateKey(new Date());
+    if (input.date > today) throw AppError.badRequest("DATE_IN_FUTURE", "You cannot correct a day that has not happened yet.");
+    if (input.date < addDays(today, -WINDOW_DAYS)) throw AppError.badRequest("TOO_OLD", `Corrections can be requested for the last ${WINDOW_DAYS} days. Ask HR to mark older days.`);
+    if (input.date < istDateKey(employee.dateOfJoining)) throw AppError.badRequest("BEFORE_JOINING", "That date is before you joined.");
+    const employment = await this.db.employment.findFirst({ where: { employeeId: employee.id, effectiveTo: null } });
+    if (!employment) throw AppError.conflict("NO_CURRENT_EMPLOYMENT", "You have no current centre.");
+
+    const created = await this.db.transaction(async (tx) => {
+      const row = await this.db.regularization.create({
+        data: { organizationId: auth.organizationId, employeeId: employee.id, centreId: employment.centreId, date: input.date, requestedStatus: input.status, inTime: input.inTime, outTime: input.outTime, reason: input.reason, status: "PENDING" },
+        tx,
+      });
+      await this.audit.record({ action: "regularization.request", entityType: "Regularization", entityId: row.id, actor: auth, changes: { date: row.date, status: row.requestedStatus }, meta }, tx);
+      return row;
+    }).catch((e: { code?: number }) => {
+      if (e?.code === 11000) throw AppError.conflict("ALREADY_REQUESTED", "You already have a correction waiting for that day.");
+      throw e;
+    });
+    return (await this.present(auth, [created]))[0]!;
+  }
+
+  async decide(auth: AuthContext, id: string, input: DecisionInput, meta: RequestMeta): Promise<RegularizationDto> {
+    const decided = await this.db.transaction(async (tx) => {
+      const req = await this.db.regularization.findFirst({ where: { id, organizationId: auth.organizationId }, tx });
+      if (!req) throw AppError.notFound("Correction request");
+      this.access.assertVisible(auth, "attendance:approve", await this.employees.contextFor(req.employeeId, tx), "Correction request");
+      if (req.employeeId === auth.employeeId) throw AppError.forbidden("SELF_APPROVAL", "You cannot decide your own request. Someone else must.");
+      if (req.status !== "PENDING") throw AppError.conflict("ALREADY_DECIDED", `This request is already ${req.status.toLowerCase()}.`);
+      if (input.decision === "APPROVE") {
+        await this.attendance.manualWithin(tx, auth, req.employeeId, req.date, { status: req.requestedStatus, inTime: req.inTime, outTime: req.outTime, reason: `Correction approved: ${req.reason}` }, meta, "attendance:approve");
+      }
+      const row = await this.db.regularization.update({ where: { id }, data: { status: input.decision === "APPROVE" ? "APPROVED" : "REJECTED", decidedById: auth.userId, decidedAt: new Date(), decisionNote: input.note }, tx });
+      await this.audit.record({ action: input.decision === "APPROVE" ? "regularization.approve" : "regularization.reject", entityType: "Regularization", entityId: id, actor: auth, changes: { employeeId: req.employeeId, date: req.date, note: input.note }, meta }, tx);
+      return row;
+    });
+    return (await this.present(auth, [decided]))[0]!;
+  }
+
+  async cancel(auth: AuthContext, id: string, meta: RequestMeta): Promise<RegularizationDto> {
+    const row = await this.db.transaction(async (tx) => {
+      const req = await this.db.regularization.findFirst({ where: { id, organizationId: auth.organizationId }, tx });
+      if (!req || req.employeeId !== auth.employeeId) throw AppError.notFound("Correction request");
+      if (req.status !== "PENDING") throw AppError.conflict("NOT_CANCELLABLE", `A ${req.status.toLowerCase()} request cannot be withdrawn.`);
+      const updated = await this.db.regularization.update({ where: { id }, data: { status: "CANCELLED", decidedById: auth.userId, decidedAt: new Date() }, tx });
+      await this.audit.record({ action: "regularization.cancel", entityType: "Regularization", entityId: id, actor: auth, changes: { date: req.date }, meta }, tx);
+      return updated;
+    });
+    return (await this.present(auth, [row]))[0]!;
+  }
+
+  async present(auth: AuthContext, rows: RegularizationRow[]): Promise<RegularizationDto[]> {
+    if (!rows.length) return [];
+    const [employees, centres, users, approvable] = await Promise.all([
+      this.db.employee.findMany({ where: { id: { $in: [...new Set(rows.map((r) => r.employeeId))] } } }),
+      this.db.centre.findMany({ where: { id: { $in: [...new Set(rows.map((r) => r.centreId))] } } }),
+      this.db.user.findMany({ where: { id: { $in: [...new Set(rows.map((r) => r.decidedById).filter((x): x is string => !!x))] } } }),
+      this.approvableIds(auth, rows.map((r) => r.employeeId)),
+    ]);
+    const emp = new Map(employees.map((e) => [e.id, e]));
+    const centre = new Map(centres.map((c) => [c.id, c]));
+    const user = new Map(users.map((u) => [u.id, u]));
+    return rows.map((r) => {
+      const e = emp.get(r.employeeId)!;
+      const own = r.employeeId === auth.employeeId;
+      return {
+        id: r.id,
+        employee: { id: e.id, employeeCode: e.employeeCode, name: `${e.firstName} ${e.lastName}`, centre: centre.get(r.centreId)?.name ?? null },
+        date: r.date,
+        requestedStatus: r.requestedStatus,
+        inTime: r.inTime,
+        outTime: r.outTime,
+        reason: r.reason,
+        status: r.status,
+        decidedBy: r.decidedById ? (user.get(r.decidedById)?.displayName ?? null) : null,
+        decidedAt: r.decidedAt?.toISOString() ?? null,
+        decisionNote: r.decisionNote,
+        createdAt: r.createdAt.toISOString(),
+        can: { cancel: own && r.status === "PENDING", decide: r.status === "PENDING" && !own && approvable.has(r.employeeId) },
+      };
+    });
+  }
+
+  private async approvableIds(auth: AuthContext, ids: string[]): Promise<Set<string>> {
+    const unique = [...new Set(ids)];
+    if (!unique.length) return new Set();
+    const visible = await this.employees.visibility(auth, "attendance:approve");
+    return new Set((await this.db.employee.findMany({ where: { $and: [{ id: { $in: unique } }, visible] } })).map((e) => e.id));
+  }
+
+  async myRequests(auth: AuthContext, q: { page: number; pageSize: number; status?: string }) {
+    if (!auth.employeeId) return page([], 0, q);
+    const where = { employeeId: auth.employeeId, ...(q.status ? { status: q.status } : {}) };
+    const [total, rows] = await Promise.all([
+      this.db.regularization.count({ where }),
+      this.db.regularization.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: (q.page - 1) * q.pageSize, take: q.pageSize }),
+    ]);
+    return page(await this.present(auth, rows), total, q);
+  }
+
+  async listForApprover(auth: AuthContext, q: { page: number; pageSize: number; status: string }) {
+    const visible = await this.employees.visibility(auth, "attendance:approve");
+    const ids = (await this.db.employee.findMany({ where: { $and: [{ organizationId: auth.organizationId, deletedAt: null }, visible] } })).map((e) => e.id).filter((id) => id !== auth.employeeId);
+    const where = { organizationId: auth.organizationId, employeeId: { $in: ids }, status: q.status };
+    const [total, rows] = await Promise.all([
+      this.db.regularization.count({ where }),
+      this.db.regularization.findMany({ where, orderBy: q.status === "PENDING" ? [{ date: "asc" }] : [{ updatedAt: "desc" }], skip: (q.page - 1) * q.pageSize, take: q.pageSize }),
+    ]);
+    return { total, rows };
+  }
+}

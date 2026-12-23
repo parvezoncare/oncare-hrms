@@ -66,7 +66,9 @@ export class ApiClient {
 
   private async send(method: string, path: string, o: RequestOptions): Promise<Response> {
     const headers: Record<string, string> = { Accept: "application/json" };
-    if (o.body !== undefined) headers["Content-Type"] = "application/json";
+    // A file upload is sent as multipart; the browser sets the content type and boundary itself.
+    const isForm = typeof FormData !== "undefined" && o.body instanceof FormData;
+    if (o.body !== undefined && !isForm) headers["Content-Type"] = "application/json";
     const init: RequestInit = { method, headers, signal: o.signal };
     if (this.opts.mode === "web") {
       headers["x-peopleos-client"] = "web";
@@ -75,7 +77,7 @@ export class ApiClient {
       const token = await this.opts.tokens?.getAccessToken();
       if (token) headers.Authorization = `Bearer ${token}`;
     }
-    if (o.body !== undefined) init.body = JSON.stringify(o.body);
+    if (o.body !== undefined) init.body = isForm ? (o.body as FormData) : JSON.stringify(o.body);
     return (this.opts.fetchImpl ?? fetch)(this.url(path, o.query), init);
   }
 

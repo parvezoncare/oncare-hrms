@@ -4,6 +4,8 @@ export type RosterStatus = AttendanceDayStatus | "NOT_MARKED";
 
 export interface AttendanceDayDto {
   date: string;
+  /** Name of the holiday (or, later, the kind of leave) behind an implied status. */
+  label: string | null;
   /** null for days that have not happened yet or are before the employee joined. */
   status: AttendanceDayStatus | null;
   /** False when the status is implied (a weekly off, or an absence with no punches at all). */
@@ -43,6 +45,7 @@ export interface PunchEventDto {
   source: "WEB" | "MOBILE" | "MANUAL";
   withinGeofence: boolean | null;
   distanceM: number | null;
+  hasSelfie: boolean;
 }
 
 export interface AttendanceTodayDto {
@@ -59,12 +62,15 @@ export interface AttendanceTodayDto {
     radiusM: number;
     workStart: string;
     workEnd: string;
+    requireSelfie: boolean;
   } | null;
 }
 
 export interface TeamAttendanceRowDto {
   employee: { id: string; employeeCode: string; name: string; designation: string | null; department: string | null; centre: string | null };
   status: RosterStatus;
+  /** Holiday or leave behind the status. */
+  label: string | null;
   firstIn: string | null;
   lastOut: string | null;
   workedMinutes: number;
@@ -82,4 +88,42 @@ export interface TeamAttendanceDto {
   page: number;
   pageSize: number;
   summary: { total: number; present: number; halfDay: number; absent: number; weeklyOff: number; holiday: number; leave: number; notMarked: number; late: number };
+}
+
+export interface AttendanceEventDto extends PunchEventDto {
+  note: string | null;
+}
+
+export interface HolidayDto {
+  id: string;
+  date: string;
+  name: string;
+  type: "PUBLIC" | "OPTIONAL";
+  /** Empty means every centre. */
+  centreIds: string[];
+}
+
+export interface ShiftDto {
+  id: string;
+  code: string;
+  name: string;
+  centreId: string | null;
+  centreName: string | null;
+  startTime: string;
+  endTime: string;
+  graceMinutes: number;
+  fullDayMinutes: number;
+  halfDayMinutes: number;
+  isActive: boolean;
+}
+
+export interface RosterDto {
+  centre: { id: string; name: string; weeklyOffs: number[] };
+  dates: string[];
+  shifts: { id: string; code: string; name: string; startTime: string; endTime: string }[];
+  items: {
+    employee: { id: string; employeeCode: string; name: string; shiftId: string | null };
+    /** `value` is a shift id, "OFF" for a day off, or "DEFAULT" for no plan. */
+    days: { date: string; value: string }[];
+  }[];
 }

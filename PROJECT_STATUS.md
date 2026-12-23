@@ -7,9 +7,9 @@ Legend: **Tested** = automated tests pass. **Built, untested** = code exists, no
 | Check | Result |
 |---|---|
 | `pnpm turbo run build typecheck test` | 20/20 tasks pass |
-| Shared packages (Vitest) | business-rules 31, validation 44, api-client 9 |
-| API unit + integration (Jest, real MongoDB `peopleos_test`) | 221 tests, 15 suites pass |
-| Browser E2E (Playwright, real API + web + test DB) | 41 tests pass |
+| Shared packages (Vitest) | business-rules 37, validation 44, api-client 9 |
+| API unit + integration (Jest, real MongoDB `peopleos_test`) | 266 tests, 20 suites pass |
+| Browser E2E (Playwright, real API + web + test DB) | 51 tests pass |
 
 ## Done and tested
 
@@ -42,7 +42,15 @@ Legend: **Tested** = automated tests pass. **Built, untested** = code exists, no
 - Punch in and out from the browser. Each centre has coordinates, a punch radius (default 100 m), work hours, grace minutes, full-day and half-day minutes and weekly offs. The server uses its own clock, decides IN or OUT, checks the distance (haversine) and refuses vague locations; a second tap within 30 seconds is ignored.
 - Day results: Present, Half day, Absent (weekly offs and past absences are implied), late minutes. My attendance (month calendar) and Team attendance (daily roster with counts and filters, limited by scope).
 - Manual attendance: HR or the centre manager sets or corrects a day with a mandatory reason; it is audited and marked "Set by HR"; it can be reverted to the recorded punches. Punches themselves are append-only.
-- Not yet: selfie capture and storage, leave and holidays (days show weekly off or absent only), regularisation requests with approval, shifts and rosters, mobile app.
+- **Selfie with a punch**: a centre can require one. The browser camera takes a small JPEG, the server checks and stores it privately, and HR sees it (with the distance from the centre) by opening a person's row in Team attendance.
+- **Night shifts**: a punch-in from before midnight is closed by the next punch and counts on the day it started.
+- **Holidays**: company-wide or per centre, public or optional. They show in attendance and are not counted as leave days or absences.
+- **Shifts and rosters**: named shifts (including past midnight), a default shift per person, and a weekly roster per centre with day-off and shift cells. Late marks, weekly offs and leave day counts follow the person's shift or roster.
+- **Leave**: leave types (a starting set: casual, sick, earned, loss of pay, maternity; edit freely), monthly or yearly credit, pro-rating for joiners, carry-forward limits, half days, a ledger-based balance, overlap and balance checks, approve or reject by the reporting manager, centre manager or HR (never your own), cancel, HR adjustments with a reason. Approved leave shows on attendance.
+- **Approvals inbox**: leave requests and attendance corrections together, with a count on the dashboard. **Attendance correction requests** (last 30 days) are approved the same way and write the manual day.
+- **Documents**: employee files with document types (Aadhaar, PAN, photo, council registration with expiry and more), upload by the employee or HR, verify or reject with a reason, download audited, mandatory types flagged as missing.
+- **Custom fields**: HR adds text, number, date, dropdown and yes/no fields (optionally required or restricted); they appear on the hiring and edit forms and the profile.
+- Not yet: mobile app, approval workflow builder with several levels, email or push notifications for requests, comp-off, sandwich and encashment rules, leave on the payslip (payroll), document expiry reminders by email, antivirus scan of uploads.
 
 ## Built to confirm with you
 
@@ -51,8 +59,8 @@ Legend: **Tested** = automated tests pass. **Built, untested** = code exists, no
 
 ## Not started (Planned)
 
-- Custom fields, employee documents, export of employees.
-- Shifts, rosters, holidays and selfie for attendance; **leave**; **approval workflow builder**.
+- Export of employees.
+- **Approval workflow builder** (multi-level, per request type) and notifications for requests.
 - **Payroll** and statutory rules engine (needs a finance reviewer).
 - **Mobile app** (`apps/mobile` is an empty placeholder).
 - Recruitment, onboarding/offboarding, expenses, assets, performance, helpdesk, engagement, reports, AI assistant, Kredily migration centre, notifications beyond email.

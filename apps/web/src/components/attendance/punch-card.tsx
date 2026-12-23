@@ -8,6 +8,7 @@ import type { AttendanceTodayDto } from "@peopleos/shared-types";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardContent, Skeleton } from "@/components/ui/card";
 import { api, errorMessage } from "@/lib/api";
+import { CameraCapture } from "./camera-capture";
 import { STATUS_META, hours, longDate, timeIst } from "./format";
 
 /** Asks the browser for a high-accuracy position. Rejects with a sentence a person can act on. */
@@ -29,16 +30,17 @@ function currentPosition(): Promise<GeolocationPosition> {
 export function PunchCard({ compact = false }: { compact?: boolean }) {
   const qc = useQueryClient();
   const [error, setError] = useState<string | null>(null);
+  const [camera, setCamera] = useState(false);
   const today = useQuery({ queryKey: ["attendance", "today"], queryFn: () => api.attendance.today(), refetchInterval: 60_000 });
 
   const punch = useMutation({
-    mutationFn: async (d: AttendanceTodayDto) => {
+    mutationFn: async ({ d, selfie }: { d: AttendanceTodayDto; selfie?: string }) => {
       setError(null);
       if (d.centre?.geofence) {
         const pos = await currentPosition();
-        return api.attendance.punch({ latitude: pos.coords.latitude, longitude: pos.coords.longitude, accuracy: pos.coords.accuracy, source: "WEB" });
+        return api.attendance.punch({ latitude: pos.coords.latitude, longitude: pos.coords.longitude, accuracy: pos.coords.accuracy, source: "WEB", selfie });
       }
-      return api.attendance.punch({ source: "WEB" });
+      return api.attendance.punch({ source: "WEB", selfie });
     },
     onSuccess: (d) => {
       qc.setQueryData(["attendance", "today"], d);
@@ -97,10 +99,20 @@ export function PunchCard({ compact = false }: { compact?: boolean }) {
             </p>
           )}
         </div>
-        <Button size="lg" variant={d.nextAction === "IN" ? "primary" : "secondary"} loading={punch.isPending} onClick={() => punch.mutate(d)} className="shrink-0">
+        <Button size="lg" variant={d.nextAction === "IN" ? "primary" : "secondary"} loading={punch.isPending} onClick={() => (d.centre?.requireSelfie ? setCamera(true) : punch.mutate({ d }))} className="shrink-0">
           {d.nextAction === "IN" ? <LogIn /> : <LogOut />} {d.nextAction === "IN" ? "Punch in" : "Punch out"}
         </Button>
       </CardContent>
+      {camera && (
+        <CameraCapture
+          title={d.nextAction === "IN" ? "Selfie to punch in" : "Selfie to punch out"}
+          onClose={() => setCamera(false)}
+          onCapture={(selfie) => {
+            setCamera(false);
+            punch.mutate({ d, selfie });
+          }}
+        />
+      )}
     </Card>
   );
 }

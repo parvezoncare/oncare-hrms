@@ -8,6 +8,7 @@ import type { EmployeeDto } from "@peopleos/shared-types";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, Input, Select, Textarea } from "@/components/ui/form-controls";
 import { ApiError } from "@/lib/api";
+import { CustomFieldInputs, customFieldDefaults } from "./custom-fields";
 import { EmploymentFields } from "./employment-fields";
 import { BLOOD_GROUP_OPTIONS, ERROR_CODE_FIELD, GENDER_OPTIONS, MARITAL_OPTIONS } from "./options";
 
@@ -46,6 +47,7 @@ export const CREATE_DEFAULTS: FieldValues = {
   bankAccountHolder: "",
   bankAccountNumber: "",
   bankIfsc: "",
+  customFields: {},
 };
 
 /** Form values for editing: sensitive fields start blank (blank means "keep the stored value"). */
@@ -76,6 +78,7 @@ export function editDefaults(e: EmployeeDto): FieldValues {
     bankAccountHolder: "",
     bankAccountNumber: "",
     bankIfsc: "",
+    customFields: customFieldDefaults(e.customFields),
   };
 }
 
@@ -86,6 +89,14 @@ export function applyServerErrors(form: UseFormReturn<FieldValues>, e: unknown):
   for (const [path, message] of Object.entries(e.fieldErrors)) {
     form.setError(path, { message });
     handled = true;
+  }
+  // Custom-field problems name the field (or fields) in the error details.
+  if (e.code.startsWith("CUSTOM_FIELD")) {
+    const d = e.details as { key?: string; keys?: string[] } | undefined;
+    for (const k of d?.keys ?? (d?.key ? [d.key] : [])) {
+      form.setError(`customFields.${k}`, { message: e.message });
+      handled = true;
+    }
   }
   const field = ERROR_CODE_FIELD[e.code];
   if (field) {
@@ -204,6 +215,8 @@ export function EmployeeFormSections({
           <CardContent className="py-4 text-[13px] text-muted">PAN, Aadhaar and bank details are entered by an HR administrator with access to sensitive information.</CardContent>
         </Card>
       )}
+
+      <CustomFieldInputs form={form} canSensitive={canSensitive} />
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { AccessService } from "../access/access.service";
 import { AuditService, diff } from "../audit/audit.service";
 import { AppError } from "../common/app-error";
 import { toActor, type AuthContext, type RequestMeta } from "../common/auth-context";
+import { CustomFieldsService } from "../custom-fields/custom-fields.service";
 import { FieldEncryption } from "../crypto/field-encryption";
 import { DB, type Db, type Tx } from "../infra/infra.module";
 import { SessionService } from "../auth/session.service";
@@ -41,6 +42,7 @@ export class EmployeesService {
     private readonly crypto: FieldEncryption,
     private readonly users: UsersService,
     private readonly sessions: SessionService,
+    private readonly customFields: CustomFieldsService,
   ) {}
 
   // ----------------------------------------------------------------------- scope helpers
@@ -219,6 +221,7 @@ export class EmployeesService {
     const canEdit = this.access.allowed(auth, "employee:update", ctx);
     return {
       ...toEmployeeDto(row, this.crypto, this.canReveal(auth, ctx)),
+      customFields: await this.customFields.visible(auth.organizationId, row.customFields, this.canReveal(auth, ctx)),
       employment: row.employments[0] ? toEmploymentDto(row.employments[0]) : null,
       permissions: {
         update: canEdit,
@@ -327,6 +330,7 @@ export class EmployeesService {
       this.access.assert(auth, "employee:create", ctx);
       if (sensitiveProvided.length) this.access.assert(auth, "employee:read_sensitive", ctx);
       await this.assertUnique(tx, auth.organizationId, null, input);
+      const custom = await this.customFields.prepare(auth.organizationId, input.customFields, { canSeeSensitive: this.access.allowed(auth, "employee:read_sensitive", ctx) });
 
       const employeeCode = opts.employeeCode ? await this.claimCode(tx, auth.organizationId, opts.employeeCode) : await this.nextCode(tx, auth.organizationId);
       const employeeId = uuidv7();
@@ -352,6 +356,7 @@ export class EmployeesService {
           emergencyContactPhone: input.emergencyContactPhone,
           dateOfJoining: toDate(input.dateOfJoining),
           probationEndDate: input.probationEndDate ? toDate(input.probationEndDate) : null,
+          customFields: custom.values,
           ...this.seal(employeeId, input),
         },
         tx,
@@ -377,7 +382,7 @@ export class EmployeesService {
           entityId: employeeId,
           actor: auth,
           // Identity and bank values are never written to the audit log; only which groups were provided.
-          changes: { employeeCode, imported: !!opts.employeeCode, name: `${input.firstName} ${input.lastName}`, centreId: centre.id, departmentId: input.departmentId, designationId: input.designationId, sensitiveFieldsProvided: sensitiveProvided },
+          changes: { employeeCode, imported: !!opts.employeeCode, name: `${input.firstName} ${input.lastName}`, centreId: centre.id, departmentId: input.departmentId, designationId: input.designationId, sensitiveFieldsProvided: sensitiveProvided, customFields: custom.changedKeys },
           meta,
         },
         tx,
@@ -394,6 +399,9 @@ export class EmployeesService {
       this.access.assert(auth, "employee:update", ctx);
       if (sensitiveProvided.length) this.access.assert(auth, "employee:read_sensitive", ctx);
       await this.assertUnique(tx, auth.organizationId, id, input);
+      const custom = Object.keys(input.customFields).length
+        ? await this.customFields.prepare(auth.organizationId, input.customFields, { existing: before.customFields ?? {}, canSeeSensitive: this.access.allowed(auth, "employee:read_sensitive", ctx) })
+        : null;
 
       const plainData = {
         firstName: input.firstName,
@@ -414,14 +422,14 @@ export class EmployeesService {
         probationEndDate: input.probationEndDate ? toDate(input.probationEndDate) : null,
         confirmationDate: input.confirmationDate ? toDate(input.confirmationDate) : null,
       };
-      const after = await this.db.employee.update({ where: { id }, data: { ...plainData, ...this.seal(id, input) }, tx });
+      const after = await this.db.employee.update({ where: { id }, data: { ...plainData, ...(custom ? { customFields: custom.values } : {}), ...this.seal(id, input) }, tx });
 
       const fmt = (row: object) => {
         const r = row as Record<string, unknown>;
         return Object.fromEntries(Object.keys(plainData).map((k) => [k, r[k] instanceof Date ? (r[k] as Date).toISOString().slice(0, 10) : (r[k] ?? null)]));
       };
       await this.audit.record(
-        { action: "employee.update", entityType: "Employee", entityId: id, actor: auth, changes: { ...diff(fmt(before), fmt(after)), ...(sensitiveProvided.length ? { sensitiveFieldsChanged: sensitiveProvided } : {}) }, meta },
+        { action: "employee.update", entityType: "Employee", entityId: id, actor: auth, changes: { ...diff(fmt(before), fmt(after)), ...(sensitiveProvided.length ? { sensitiveFieldsChanged: sensitiveProvided } : {}), ...(custom?.changedKeys.length ? { customFields: custom.changedKeys } : {}) }, meta },
         tx,
       );
     });

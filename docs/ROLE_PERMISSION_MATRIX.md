@@ -22,16 +22,19 @@ Rules worth knowing:
 - `employee:read_sensitive` (PAN, Aadhaar, bank) is held only by Super Admin and HR Admin. `employee:read_compensation` only by Super Admin and Finance Admin. Auditor deliberately has neither.
 - Permissions for attendance, leave, payroll, recruitment and other modules are added to these roles when each module ships.
 
-## Attendance permissions
-| Role | punch (self) | read | manage (mark or correct) |
-|---|---|---|---|
-| Super Admin | yes | yes | yes |
-| HR Admin, HR Executive | yes | yes | yes |
-| Centre Manager | yes | yes | yes (own centre) |
-| Finance Admin | no | yes | no |
-| Reporting Manager | no | yes (team) | no |
-| Employee | yes | no | no |
-| Auditor | no | yes | no |
-| Recruiter | no | no | no |
+## Attendance, leave, shifts, documents and holidays
+| Role | Attendance | Leave | Shifts | Documents | Holidays |
+|---|---|---|---|---|---|
+| Super Admin | everything | everything | manage | everything | manage |
+| HR Admin | punch, read, manage, approve | apply, read, approve, manage | manage | read, upload, verify, manage | read, manage |
+| HR Executive | punch, read, manage, approve (own centres) | apply, read, approve | manage (own centres) | read, upload, verify | read |
+| Centre Manager | punch, read, manage, approve (own centre) | apply, read, approve | manage (own centre) | read | read |
+| Reporting Manager | read, approve (team) | read, approve (team) | none | none | read |
+| Finance Admin | read | read | none | none | read |
+| Employee | punch | apply | none | read and upload (own) | read |
+| Auditor | read | read | none | none (documents hold identity details) | read |
+| Recruiter | none | none | none | none | read |
+
+Nobody can approve their own leave or correction, or verify their own document, whatever they hold. Custom fields: `custom_field:manage` is held by Super Admin and HR Admin; anyone who can read employees sees the fields, and fields marked restricted need `employee:read_sensitive`.
 
 `attendance:punch` needs the login to be linked to an employee record. When a release adds permissions to a built-in role, the API adds exactly those to existing roles on start (it remembers what it already offered), and never restores one an administrator removed. The Hospital login roles created from the HIMS roles (Doctor, Nurse and so on) start with `employee:read` and `attendance:punch` (view own profile, punch in and out); the Super Admin adds anything more in Roles and permissions.

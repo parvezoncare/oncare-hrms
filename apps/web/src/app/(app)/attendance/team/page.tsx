@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { PencilLine, Search } from "lucide-react";
 import type { RosterStatus, TeamAttendanceRowDto } from "@peopleos/shared-types";
 import { ManualDialog } from "@/components/attendance/manual-dialog";
+import { PunchesDialog } from "@/components/attendance/punches-dialog";
 import { STATUS_META, hours, longDate, timeIst, todayIst } from "@/components/attendance/format";
 import { DataTable, DefaultEmpty, type Column } from "@/components/common/data-table";
 import { ErrorState, PageHeader } from "@/components/common/page";
@@ -27,6 +28,7 @@ export default function TeamAttendancePage() {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<Row | null>(null);
+  const [viewing, setViewing] = useState<Row | null>(null);
   const debounced = useDebounced(search);
   const canManage = can("attendance:manage");
 
@@ -92,7 +94,7 @@ export default function TeamAttendancePage() {
     { key: "HALF_DAY", label: "Half day", count: s?.halfDay, tone: STATUS_META.HALF_DAY.cell },
     { key: "ABSENT", label: "Absent", count: s?.absent, tone: STATUS_META.ABSENT.cell },
     { key: "WEEKLY_OFF", label: "Weekly off", count: s?.weeklyOff, tone: STATUS_META.WEEKLY_OFF.cell },
-    ...(date === todayIst() ? [{ key: "NOT_MARKED" as const, label: "Not marked yet", count: s?.notMarked, tone: STATUS_META.NOT_MARKED.cell }] : []),
+    ...(date >= todayIst() ? [{ key: "NOT_MARKED" as const, label: "Not marked yet", count: s?.notMarked, tone: STATUS_META.NOT_MARKED.cell }] : []),
   ];
 
   return (
@@ -128,7 +130,7 @@ export default function TeamAttendancePage() {
               </option>
             ))}
           </Select>
-          <Input type="date" value={date} max={todayIst()} onChange={(e) => { if (e.target.value) { setDate(e.target.value); setPage(1); } }} aria-label="Date" />
+          <Input type="date" value={date} onChange={(e) => { if (e.target.value) { setDate(e.target.value); setPage(1); } }} aria-label="Date" />
         </div>
         {roster.isError ? (
           <div className="p-4">
@@ -143,11 +145,13 @@ export default function TeamAttendancePage() {
             pageSize={PAGE_SIZE}
             total={roster.data?.total}
             onPageChange={setPage}
+            onRowClick={setViewing}
             empty={<DefaultEmpty title="No one to show" description="Nobody matches these filters, or your access does not cover anyone here." />}
           />
         )}
       </Card>
       {editing && <ManualDialog row={editing} date={date} onClose={() => setEditing(null)} />}
+      {viewing && <PunchesDialog employeeId={viewing.employee.id} name={viewing.employee.name} date={date} onClose={() => setViewing(null)} />}
     </>
   );
 }
