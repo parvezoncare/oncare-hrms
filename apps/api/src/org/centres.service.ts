@@ -23,6 +23,13 @@ export class CentresService {
     return centreVisibility(this.access, auth, "centre:read");
   }
 
+  /** Rules that span several fields of the attendance settings. */
+  private assertPolicy(i: Pick<CentreInput, "latitude" | "longitude" | "halfDayMinutes" | "fullDayMinutes" | "workStart" | "workEnd">) {
+    if ((i.latitude === null) !== (i.longitude === null)) throw AppError.badRequest("GEOFENCE_INCOMPLETE", "Enter both latitude and longitude, or leave both blank.");
+    if (i.halfDayMinutes > i.fullDayMinutes) throw AppError.badRequest("HALF_DAY_TOO_LONG", "A half day cannot need more minutes than a full day.");
+    if (i.workEnd <= i.workStart) throw AppError.badRequest("WORK_HOURS_INVALID", "Work end must be after work start.");
+  }
+
   private withEntity<T extends { legalEntityId: string }>(items: T[]) {
     return attach(items, "legalEntityId", this.db.legalEntity, "legalEntity", ["id", "name", "code"]);
   }
@@ -51,6 +58,7 @@ export class CentresService {
   }
 
   async create(auth: AuthContext, input: CentreInput, meta: RequestMeta) {
+    this.assertPolicy(input);
     // Oncare is one company: unless a legal entity is given explicitly, use the company's entity.
     const legalEntityId = input.legalEntityId ?? (await ensureCompanyEntity(this.db, auth.organizationId)).id;
     // Creating a centre is allowed for organization scope or for the owning legal entity's scope.
@@ -67,6 +75,7 @@ export class CentresService {
 
   /** The legal entity of a centre is fixed after creation: moving it would rewrite payroll history. */
   async update(auth: AuthContext, id: string, input: Omit<CentreInput, "code" | "legalEntityId">, meta: RequestMeta) {
+    this.assertPolicy(input);
     return this.db.transaction(async (tx) => {
       const before = await this.db.centre.findFirst({ where: { id, organizationId: auth.organizationId, deletedAt: null }, tx });
       if (!before) throw AppError.notFound("Centre");

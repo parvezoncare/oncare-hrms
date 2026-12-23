@@ -11,6 +11,7 @@ Conventions: UUIDv7 string `_id` (exposed as `id`, time-ordered so sorting by id
 | Organization | `organizations`, `legalentities`, `centres` (type: HEAD_OFFICE / HOSPITAL / OTHER), `departments` (belongs to a centre; parent tree within the centre), `designations` (a post; belongs to a department, carries its `centreId`) |
 | People | `employees` (personal, contact, emergency contact, encrypted PAN / Aadhaar / bank with last-4 and keyed hashes), `employments` (history). Employee codes come from `Organization.employeeCodePrefix / Padding / Next` |
 | Access | `users`, `roles` (permission codes embedded in `permissions`), `userroleassignments`, `sessions`, `loginhistories`, `passwordresettokens` (hash only, single use) |
+| Attendance | `attendanceevents` (append-only punches with position and distance), `attendancedays` (one derived or manual result per employee per date). Each centre carries its coordinates, punch radius and attendance policy |
 | Audit | `auditlogs` |
 
 ### Integrity rules

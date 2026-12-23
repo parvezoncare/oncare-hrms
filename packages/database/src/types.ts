@@ -63,6 +63,18 @@ export interface CentreRow extends Stamped {
   state: string | null;
   postalCode: string | null;
   timezone: string;
+  /** Where the centre is. With coordinates set, punches must be made within `geofenceRadiusM` metres of it. */
+  latitude: number | null;
+  longitude: number | null;
+  geofenceRadiusM: number;
+  /** Attendance policy for people working here (times are IST, "HH:MM"). */
+  workStart: string;
+  workEnd: string;
+  graceMinutes: number;
+  fullDayMinutes: number;
+  halfDayMinutes: number;
+  /** Weekly off days, 0 = Sunday. */
+  weeklyOffs: number[];
   isActive: boolean;
   deletedAt: Date | null;
 }
@@ -121,6 +133,8 @@ export interface RoleRow extends Stamped {
   isSystem: boolean;
   /** Permission codes (see the catalog in @peopleos/shared-types). */
   permissions: string[];
+  /** System roles only: permissions the catalog already offered when last synced, so a later sync adds only new ones and never undoes an administrator's removal. */
+  seededPermissions?: string[];
 }
 
 /** Grants a role to a user within a scope. */
@@ -253,4 +267,53 @@ export interface AuditLogRow {
   userAgent: string | null;
   requestId: string | null;
   createdAt: Date;
+}
+
+export type PunchType = "IN" | "OUT";
+export type PunchSource = "WEB" | "MOBILE" | "MANUAL";
+export type AttendanceStatus = "PRESENT" | "HALF_DAY" | "ABSENT" | "WEEKLY_OFF" | "HOLIDAY" | "LEAVE";
+
+/** One punch. Append-only: a wrong punch is corrected with a manual entry, never edited or deleted. */
+export interface AttendanceEventRow {
+  id: string;
+  organizationId: string;
+  employeeId: string;
+  centreId: string;
+  /** IST calendar date of `at` (YYYY-MM-DD). */
+  date: string;
+  type: PunchType;
+  at: Date;
+  source: PunchSource;
+  latitude: number | null;
+  longitude: number | null;
+  accuracyM: number | null;
+  /** Distance from the centre in metres, when both positions are known. */
+  distanceM: number | null;
+  withinGeofence: boolean | null;
+  /** Who entered a manual punch. */
+  createdById: string | null;
+  note: string | null;
+  createdAt: Date;
+}
+
+/** The result for one employee and date, derived from punches or entered by hand. One row per employee per date. */
+export interface AttendanceDayRow {
+  id: string;
+  organizationId: string;
+  employeeId: string;
+  centreId: string;
+  date: string;
+  status: AttendanceStatus;
+  firstIn: Date | null;
+  lastOut: Date | null;
+  workedMinutes: number;
+  open: boolean;
+  late: boolean;
+  lateMinutes: number;
+  /** AUTO from punches, MANUAL when HR set it. A manual day is not overwritten by later punches. */
+  source: "AUTO" | "MANUAL";
+  manualReason: string | null;
+  manualById: string | null;
+  createdAt: Date;
+  updatedAt: Date;
 }

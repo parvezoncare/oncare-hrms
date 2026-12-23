@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Search, UserRound } from "lucide-react";
+import { Plus, Search, Upload, UserRound } from "lucide-react";
 import type { EmployeeListItemDto } from "@peopleos/shared-types";
 import { DataTable, DefaultEmpty, type Column } from "@/components/common/data-table";
 import { ErrorState, PageHeader } from "@/components/common/page";
@@ -82,11 +82,18 @@ export default function EmployeesPage() {
         description="Everyone who works at Oncare. You only see the centres and teams your access covers."
         actions={
           can("employee:create") && (
-            <Button asChild>
-              <Link href="/employees/new">
-                <Plus /> Add employee
-              </Link>
-            </Button>
+            <>
+              <Button asChild variant="secondary">
+                <Link href="/employees/import">
+                  <Upload /> Import
+                </Link>
+              </Button>
+              <Button asChild>
+                <Link href="/employees/new">
+                  <Plus /> Add employee
+                </Link>
+              </Button>
+            </>
           )
         }
       />

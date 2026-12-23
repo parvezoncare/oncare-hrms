@@ -32,6 +32,8 @@ export class Database {
   readonly employee: Repo<T.EmployeeRow>;
   readonly employment: Repo<T.EmploymentRow>;
   readonly auditLog: Repo<T.AuditLogRow>;
+  readonly attendanceEvent: Repo<T.AttendanceEventRow>;
+  readonly attendanceDay: Repo<T.AttendanceDayRow>;
 
   private readonly repos: Repo<{ id: string }>[];
 
@@ -52,9 +54,11 @@ export class Database {
     this.employee = r("Employee", s.employeeSchema);
     this.employment = r("Employment", s.employmentSchema);
     this.auditLog = r("AuditLog", s.auditLogSchema);
+    this.attendanceEvent = r("AttendanceEvent", s.attendanceEventSchema);
+    this.attendanceDay = r("AttendanceDay", s.attendanceDaySchema);
     this.repos = [
       this.organization, this.legalEntity, this.centre, this.department, this.designation, this.user, this.role,
-      this.userRoleAssignment, this.session, this.loginHistory, this.passwordResetToken, this.employee, this.employment, this.auditLog,
+      this.userRoleAssignment, this.session, this.loginHistory, this.passwordResetToken, this.employee, this.employment, this.auditLog, this.attendanceEvent, this.attendanceDay,
     ] as Repo<{ id: string }>[];
   }
 

@@ -3,6 +3,7 @@ import { APP_GUARD } from "@nestjs/core";
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
 import { LoggerModule } from "nestjs-pino";
 import { AccessModule } from "./access/access.module";
+import { AttendanceModule } from "./attendance/attendance.module";
 import { AuditModule } from "./audit/audit.module";
 import { AuthGuard } from "./auth/auth.guard";
 import { AuthModule } from "./auth/auth.module";
@@ -43,6 +44,7 @@ const env = loadEnv();
     OrgModule,
     UsersModule,
     EmployeesModule,
+    AttendanceModule,
     SystemModule,
   ],
   controllers: [HealthController],

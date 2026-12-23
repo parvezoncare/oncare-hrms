@@ -1,14 +1,17 @@
 import {
   Briefcase,
+  CalendarCheck,
   GitBranch,
   KeyRound,
   LayoutDashboard,
   MapPin,
+  Network,
   ScrollText,
   Settings,
   ShieldCheck,
   UserRound,
   Users,
+  UsersRound,
   type LucideIcon,
 } from "lucide-react";
 import type { PermissionCode } from "@peopleos/shared-types";
@@ -33,7 +36,17 @@ export const NAV: NavGroup[] = [
   { label: "Overview", items: [{ label: "Dashboard", href: "/", icon: LayoutDashboard }] },
   {
     label: "People",
-    items: [{ label: "Employees", href: "/employees", icon: UserRound, permission: "employee:read", keywords: ["staff", "directory", "hr", "onboarding", "add employee"] }],
+    items: [
+      { label: "Employees", href: "/employees", icon: UserRound, permission: "employee:read", keywords: ["staff", "directory", "hr", "onboarding", "add employee", "import"], exact: true },
+      { label: "Org chart", href: "/employees/chart", icon: Network, permission: "employee:read", keywords: ["hierarchy", "reporting", "manager", "tree", "team"] },
+    ],
+  },
+  {
+    label: "Attendance",
+    items: [
+      { label: "My attendance", href: "/attendance", icon: CalendarCheck, permission: "attendance:punch", keywords: ["punch", "check in", "check out", "clock", "present", "absent"], exact: true },
+      { label: "Team attendance", href: "/attendance/team", icon: UsersRound, permission: "attendance:read", keywords: ["roster", "daily", "who is in", "late", "mark attendance", "regularize"] },
+    ],
   },
   {
     label: "Organization",

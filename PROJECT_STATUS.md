@@ -7,9 +7,9 @@ Legend: **Tested** = automated tests pass. **Built, untested** = code exists, no
 | Check | Result |
 |---|---|
 | `pnpm turbo run build typecheck test` | 20/20 tasks pass |
-| Shared packages (Vitest) | business-rules 19, validation 44, api-client 9 |
-| API unit + integration (Jest, real MongoDB `peopleos_test`) | 190 tests, 12 suites pass |
-| Browser E2E (Playwright, real API + web + test DB) | 33 tests pass |
+| Shared packages (Vitest) | business-rules 31, validation 44, api-client 9 |
+| API unit + integration (Jest, real MongoDB `peopleos_test`) | 221 tests, 15 suites pass |
+| Browser E2E (Playwright, real API + web + test DB) | 41 tests pass |
 
 ## Done and tested
 
@@ -35,7 +35,14 @@ Legend: **Tested** = automated tests pass. **Built, untested** = code exists, no
 - Mandatory details enforced: first name, last name, gender, date of birth (18+), mobile, joining date, centre, department, post, employment type. Aadhaar checksum, PAN, IFSC, mobile format validated.
 - PAN, Aadhaar and bank account stored encrypted; masked unless the viewer has permission; duplicate PAN and Aadhaar detected without decrypting; audit entries never contain these values.
 - Scope: centre-scoped HR sees only their centre; reporting managers see their team; employees see themselves.
-- The database guarantees an employee's department belongs to their centre and their post to their department.
+- Department-in-centre and post-in-department are enforced by the services (MongoDB has no foreign keys) and covered by tests.
+- **Bulk import** of employees from CSV (web page Employees > Import and `pnpm --filter @peopleos/api import:employees`): template with your real centres and posts, check-before-save preview, per-line errors, keeps old employee codes, manager by code, up to 2,000 rows, every row audited.
+- **Org chart** (Employees > Org chart): reporting tree, limited by the viewer's scope, filter by centre.
+**Attendance (Phase 4, first slice)**
+- Punch in and out from the browser. Each centre has coordinates, a punch radius (default 100 m), work hours, grace minutes, full-day and half-day minutes and weekly offs. The server uses its own clock, decides IN or OUT, checks the distance (haversine) and refuses vague locations; a second tap within 30 seconds is ignored.
+- Day results: Present, Half day, Absent (weekly offs and past absences are implied), late minutes. My attendance (month calendar) and Team attendance (daily roster with counts and filters, limited by scope).
+- Manual attendance: HR or the centre manager sets or corrects a day with a mandatory reason; it is audited and marked "Set by HR"; it can be reverted to the recorded punches. Punches themselves are append-only.
+- Not yet: selfie capture and storage, leave and holidays (days show weekly off or absent only), regularisation requests with approval, shifts and rosters, mobile app.
 
 ## Built to confirm with you
 
@@ -44,8 +51,8 @@ Legend: **Tested** = automated tests pass. **Built, untested** = code exists, no
 
 ## Not started (Planned)
 
-- Custom fields, org chart view, documents, bulk import/export of employees.
-- **Attendance with geolocation and manual marking**, shifts, rosters, holidays; **leave**; **approval workflow builder**.
+- Custom fields, employee documents, export of employees.
+- Shifts, rosters, holidays and selfie for attendance; **leave**; **approval workflow builder**.
 - **Payroll** and statutory rules engine (needs a finance reviewer).
 - **Mobile app** (`apps/mobile` is an empty placeholder).
 - Recruitment, onboarding/offboarding, expenses, assets, performance, helpdesk, engagement, reports, AI assistant, Kredily migration centre, notifications beyond email.
@@ -58,6 +65,6 @@ See `docs/FEATURE_PARITY.md` for the Darwinbox / Kredily / Frappe HR comparison 
 1. MFA recovery codes are not built; an administrator can reset a lost device.
 2. Redis/BullMQ are provisioned but unused until background jobs arrive.
 3. ESLint is not configured; strict TypeScript is the gate. Sentry is an env placeholder. CI/CD and production Dockerfiles are not written.
-4. Hospital centres, departments and posts: the HIMS role list (10 roles) was received; the centre list from the HIMS portal still has to be provided (the portal needs a login, which the assistant cannot do).
+4. Hospital centre addresses for Varthur and Kalyan Nagar have no PIN code, and centre latitude/longitude are not filled in yet, so punching is not geofenced until you add them in Organization > Centres.
 5. Payroll will not be marked production-ready without independent statutory and financial validation.
-6. Nothing has been committed to git. No production data, deployments or imports have been performed.
+6. The code is in git (github.com/parvezoncare/oncare-hrms). No production deployment or real employee import has been performed.

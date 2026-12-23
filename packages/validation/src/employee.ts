@@ -221,3 +221,9 @@ export type EmployeeListQuery = z.infer<typeof employeeListQuerySchema>;
 export const employeeStatusSchema = z.object({ status: z.enum(["ACTIVE", "ARCHIVED"]) });
 
 export const createLoginSchema = z.object({ sendInvite: z.boolean().default(true) });
+
+/** Bulk import: the CSV text plus whether to only check it (preview) or also save the valid rows. */
+export const employeeImportSchema = z.object({ csv: z.string().min(1, "Choose a file").max(900_000, "The file is too large"), dryRun: z.boolean().default(true) });
+export type EmployeeImportInput = z.infer<typeof employeeImportSchema>;
+
+export const orgChartQuerySchema = z.object({ centreId: idSchema.optional() });

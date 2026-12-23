@@ -105,9 +105,9 @@ async function main() {
           organizationId: org.id,
           key,
           name,
-          description: `Login access for ${name} (same as the HIMS role). Permissions to be set by the Super Admin.`,
+          description: `Login access for ${name} (same as the HIMS role). Own profile and attendance punching; the Super Admin sets anything more.`,
           isSystem: false,
-          permissions: ["employee:read"],
+          permissions: ["employee:read", "attendance:punch"],
         },
       });
       created.roles++;

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Briefcase, CheckCircle2, Circle, GitBranch, MapPin, UserRound, Users } from "lucide-react";
 import type { SetupSummaryDto } from "@peopleos/shared-types";
+import { PunchCard } from "@/components/attendance/punch-card";
 import { ErrorState } from "@/components/common/page";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, Skeleton } from "@/components/ui/card";
 import { api, errorMessage } from "@/lib/api";
@@ -43,6 +44,7 @@ export default function DashboardPage() {
         <p className="mt-1.5 max-w-xl text-[13px] text-violet-100/85">Here’s where your workspace stands today.</p>
       </section>
 
+      {can("attendance:punch") && <PunchCard compact />}
       {!canSeeOrg ? (
         <Card>
           <CardContent className="py-10 text-center">

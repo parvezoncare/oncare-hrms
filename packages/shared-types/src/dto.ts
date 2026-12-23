@@ -62,6 +62,15 @@ export interface CentreDto {
   state: string | null;
   postalCode: string | null;
   timezone: string;
+  latitude: number | null;
+  longitude: number | null;
+  geofenceRadiusM: number;
+  workStart: string;
+  workEnd: string;
+  graceMinutes: number;
+  fullDayMinutes: number;
+  halfDayMinutes: number;
+  weeklyOffs: number[];
   isActive: boolean;
 }
 

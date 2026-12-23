@@ -24,10 +24,10 @@ Status: **Done** = built and tested. **Next** = next phase. **Planned** = later.
 | Employee master with history | yes | yes | yes | **Done**: profile, employment history, transfers, archive |
 | Auto employee code | yes | yes | yes | **Done** (ONC-001) |
 | Centre / department / post structure | yes | location, dept | company, branch, dept | **Done**, departments per centre, posts per department |
-| Org chart | yes | yes | yes | Next (data is in place) |
+| Org chart | yes | yes | yes | Built |
 | Custom fields and forms | yes | limited | yes (no code) | Next |
 | Documents, letters, e-sign | yes | partial | attachments | Planned |
-| Bulk import/export | yes | yes | yes | Next (also serves Kredily migration) |
+| Bulk import/export | yes | yes | yes | Import built (CSV); export next |
 | Employee self-service and manager self-service | yes | yes | yes | After Super Admin screens |
 | Roles, scoped permissions, audit trail | yes | basic | yes | **Done** |
 | Workflow engine (multi-level approvals, no code) | yes | basic | yes | Planned (Phase 5) |
@@ -37,7 +37,7 @@ Status: **Done** = built and tested. **Next** = next phase. **Planned** = later.
 | Capability | Darwinbox | Kredily | Frappe HR | PeopleOS |
 |---|---|---|---|---|
 | Mobile check-in with geofence / geotag, selfie | yes | yes | check-in log | Next (**confirmed**) |
-| Manual marking and regularisation with approval | yes | yes | Attendance Request | Next (**confirmed**) |
+| Manual marking and regularisation with approval | yes | yes | Attendance Request | Manual marking built; regularisation requests with approval arrive with the approvals module |
 | Biometric / device integration | yes | yes | via integration | Planned |
 | Shifts, rosters, rotating and night shifts | yes | basic | Shift Type / Assignment | Planned (hospitals need 24x7) |
 | Late, early, half-day, overtime, comp-off rules | yes | yes | yes | Planned |

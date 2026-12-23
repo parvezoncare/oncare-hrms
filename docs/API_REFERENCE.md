@@ -77,4 +77,30 @@ Mandatory on create: firstName, lastName, gender, dateOfBirth (18+), mobile, dat
 
 Grants are `{ roleId, scopeType, legalEntityId?, centreId? }`. A caller can grant only roles whose permissions they hold in a scope covering the grant.
 
+## Employees
+| Method | Path | Permission |
+|---|---|---|
+| GET | `/employees` (`search, centreId, departmentId, status, employmentType, page, pageSize`), `/employees/:id`, `/employees/:id/employment-history` | employee:read (scoped) |
+| POST | `/employees` | employee:create (+ employee:read_sensitive when PAN, Aadhaar or bank values are sent) |
+| PUT | `/employees/:id`; POST `/employees/:id/transfer` | employee:update |
+| PATCH | `/employees/:id/status` | employee:archive |
+| POST | `/employees/:id/login` | user:manage and role:manage |
+| GET | `/employees/org-chart` (`centreId`) | employee:read (scoped). Returns `{ truncated, items: [{ id, employeeCode, name, designation, department, centre, managerId }] }` |
+| GET | `/employees/import/template` | employee:create. Returns `{ filename, csv, notes }` with example rows from your real centres, departments and posts |
+| POST | `/employees/import` `{ csv, dryRun }` | employee:create. `dryRun: true` only checks the file. Each row goes through the same checks, scope rules and audit as the hiring form; bad rows are reported by line and column and do not stop the rest. At most 2,000 rows |
+
+The same import runs from the command line: `pnpm --filter @peopleos/api import:employees <file.csv> [--apply] [--as email]` (check-only unless `--apply`).
+
+## Attendance
+| Method | Path | Permission |
+|---|---|---|
+| POST | `/attendance/punch` `{ latitude?, longitude?, accuracy?, source }` | attendance:punch. The server picks IN or OUT and uses its own clock. At a centre with coordinates the position is required and must be within the centre's radius (`OUTSIDE_GEOFENCE`, `LOCATION_REQUIRED`, `LOCATION_INACCURATE`); a second punch within 30 seconds is refused (`TOO_SOON`) |
+| GET | `/attendance/me/today`, `/attendance/me?month=YYYY-MM` | attendance:punch (your own employee record) |
+| GET | `/attendance/team?date&centreId&status&search&page&pageSize` | attendance:read (scoped): the daily roster with counts |
+| GET | `/attendance/employees/:id?month=` | attendance:read over that employee (404 otherwise) |
+| PUT | `/attendance/employees/:id/days/:date` `{ status, inTime?, outTime?, reason }` | attendance:manage over that employee. Reason is required and audited |
+| DELETE | `/attendance/employees/:id/days/:date/manual` | attendance:manage. Goes back to the recorded punches |
+
+Punches are append-only; HR corrects a day with a manual entry, never by editing a punch. Days are decided from each centre's policy (work hours, grace, full and half day minutes, weekly offs, punch radius), set on the centre.
+
 Planned modules add endpoints in later phases; this file is updated with each.

@@ -64,6 +64,39 @@ export const legalEntityInputSchema = z.object({
 });
 export type LegalEntityInput = z.infer<typeof legalEntityInputSchema>;
 
+/** A latitude or longitude typed into a form (text) or sent as a number; blank means "not set". */
+const coordinate = (min: number, max: number) =>
+  z
+    .union([z.string(), z.number(), z.null()])
+    .optional()
+    .transform((v, ctx) => {
+      if (v === null || v === undefined || (typeof v === "string" && v.trim() === "")) return null;
+      const n = typeof v === "number" ? v : Number(v.trim());
+      if (!Number.isFinite(n) || n < min || n > max) {
+        ctx.addIssue({ code: "custom", message: `Enter a number between ${min} and ${max}` });
+        return z.NEVER;
+      }
+      return n;
+    });
+
+const timeOfDay = z.string().trim().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use the 24-hour format HH:MM");
+
+/** Weekly off days (0 = Sunday ... 6 = Saturday), as a list or as a form choice such as "0,6" or "none". */
+const weeklyOffs = z.union([
+  z.array(z.number().int().min(0).max(6)).max(7),
+  z
+    .string()
+    .trim()
+    .transform((v, ctx) => {
+      if (v === "" || v === "none") return [] as number[];
+      const days = v.split(",").map(Number);
+      if (days.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) {
+        ctx.addIssue({ code: "custom", message: "Choose a valid weekly off" });
+        return z.NEVER;
+      }
+      return days;
+    }),
+]);
 export const centreInputSchema = z.object({
   code: codeSchema,
   name: requiredText(120),
@@ -76,6 +109,16 @@ export const centreInputSchema = z.object({
   state: optionalText(80),
   postalCode: optionalOf(pincode),
   timezone: z.string().trim().min(1).max(64).default("Asia/Kolkata"),
+  /** Where the centre is. Set both to turn on the geofence for punches. Blank clears them. */
+  latitude: coordinate(-90, 90),
+  longitude: coordinate(-180, 180),
+  geofenceRadiusM: z.coerce.number().int().min(20, "At least 20 m").max(5000, "At most 5000 m").default(100),
+  workStart: timeOfDay.default("09:00"),
+  workEnd: timeOfDay.default("18:00"),
+  graceMinutes: z.coerce.number().int().min(0).max(180).default(15),
+  fullDayMinutes: z.coerce.number().int().min(60, "At least 60").max(960).default(480),
+  halfDayMinutes: z.coerce.number().int().min(30, "At least 30").max(960).default(240),
+  weeklyOffs: weeklyOffs.default([0]),
 });
 export type CentreInput = z.infer<typeof centreInputSchema>;
 

@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import type { ClientType } from "@peopleos/database";
+import type { ClientType, UserRow } from "@peopleos/database";
 import type { Grant } from "@peopleos/business-rules";
 import type { ScopeType } from "@peopleos/shared-types";
 import { AppError } from "../common/app-error";
@@ -139,6 +139,17 @@ export class SessionService {
     if (!session || session.userId !== userId || session.revokedAt || session.expiresAt <= now) return null;
     const u = await this.db.user.findById(session.userId);
     if (!u || u.deletedAt || u.status !== "ACTIVE" || (u.lockedUntil && u.lockedUntil > now)) return null;
+    return this.buildContext(u, session.id);
+  }
+
+  /** Context for a command-line task (imports, maintenance) acting as an active user. Never used for HTTP requests. */
+  async contextForCli(email: string): Promise<Omit<AuthContext, "viaCookie">> {
+    const u = await this.db.user.findFirst({ where: { email: email.toLowerCase(), deletedAt: null, status: "ACTIVE" } });
+    if (!u) throw new Error(`No active user with email ${email}`);
+    return this.buildContext(u, "cli");
+  }
+
+  private async buildContext(u: UserRow, sessionId: string): Promise<Omit<AuthContext, "viaCookie">> {
     const assignments = await this.db.userRoleAssignment.findMany({ where: { userId: u.id } });
     const roles = assignments.length ? await this.db.role.findMany({ where: { id: { $in: [...new Set(assignments.map((g) => g.roleId))] } } }) : [];
     const roleById = new Map(roles.map((r) => [r.id, r]));
@@ -159,7 +170,7 @@ export class SessionService {
       email: u.email,
       displayName: u.displayName,
       employeeId: u.employeeId,
-      sessionId: session.id,
+      sessionId,
       mfaEnabled: u.mfaEnabled,
       mustChangePassword: u.mustChangePassword,
       grants,

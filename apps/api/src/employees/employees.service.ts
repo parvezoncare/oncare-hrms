@@ -1,6 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { attach, contains, uuidv7, type EmployeeRow, type EmploymentRow } from "@peopleos/database";
 import { can, hasPermission, type ResourceContext } from "@peopleos/business-rules";
+import type { PermissionCode } from "@peopleos/shared-types";
 import type { EmployeeCreateInput, EmployeeListQuery, EmployeeTransferInput, EmployeeUpdateInput } from "@peopleos/validation";
 import { AccessService } from "../access/access.service";
 import { AuditService, diff } from "../audit/audit.service";
@@ -16,6 +17,7 @@ import { toEmployeeDto, toEmploymentDto } from "./employee-dto";
 const toDate = (s: string) => new Date(`${s}T00:00:00Z`);
 const dayBefore = (s: string) => new Date(toDate(s).getTime() - 86_400_000);
 const MAX_HIERARCHY = 30;
+const CHART_LIMIT = 5000;
 
 type SensitiveInput = Pick<EmployeeUpdateInput, "pan" | "aadhaar" | "uan" | "esiNumber" | "bankName" | "bankAccountHolder" | "bankAccountNumber" | "bankIfsc">;
 const SENSITIVE_KEYS = ["pan", "aadhaar", "uan", "esiNumber", "bankName", "bankAccountHolder", "bankAccountNumber", "bankIfsc"] as const;
@@ -74,7 +76,7 @@ export class EmployeesService {
     return chain;
   }
 
-  private async contextFor(employeeId: string, tx?: Tx): Promise<ResourceContext> {
+  async contextFor(employeeId: string, tx?: Tx): Promise<ResourceContext> {
     const current = await this.db.employment.findFirst({ where: { employeeId, effectiveTo: null }, tx });
     return {
       centreId: current?.centreId ?? null,
@@ -85,7 +87,7 @@ export class EmployeesService {
   }
 
   /** Database filter for the employees a caller may see. */
-  private async visibility(auth: AuthContext, permission: "employee:read"): Promise<Record<string, unknown>> {
+  async visibility(auth: AuthContext, permission: PermissionCode): Promise<Record<string, unknown>> {
     const s = this.access.scope(auth, permission);
     if (s.organization) return {};
     const ids = new Set<string>();
@@ -174,6 +176,34 @@ export class EmployeesService {
     return page(items, total, q);
   }
 
+  /**
+   * Everyone the caller may see who currently works here, with their manager, for the org chart.
+   * People whose manager is outside the caller's scope appear as roots of their own branch.
+   */
+  async orgChart(auth: AuthContext, q: { centreId?: string }) {
+    const and: Record<string, unknown>[] = [
+      { organizationId: auth.organizationId, deletedAt: null, status: { $in: ["PRE_JOINING", "ACTIVE", "ON_NOTICE"] } },
+      await this.visibility(auth, "employee:read"),
+    ];
+    if (q.centreId) and.push({ id: { $in: await this.db.employment.distinct("employeeId", { effectiveTo: null, centreId: q.centreId }) } });
+    const rows = await this.hydrate(await this.db.employee.findMany({ where: { $and: and }, orderBy: { employeeCode: "asc" }, take: CHART_LIMIT }));
+    return {
+      truncated: rows.length === CHART_LIMIT,
+      items: rows.map((r) => {
+        const e = r.employments[0];
+        return {
+          id: r.id,
+          employeeCode: r.employeeCode,
+          name: `${r.firstName} ${r.lastName}`,
+          designation: e?.designation.name ?? null,
+          department: e?.department.name ?? null,
+          centre: e?.centre.name ?? null,
+          managerId: e?.reportingManagerId ?? null,
+        };
+      }),
+    };
+  }
+
   /** Loads one employee the caller may read; out-of-scope ids answer 404. */
   private async loadVisible(auth: AuthContext, id: string, tx?: Tx) {
     const found = await this.db.employee.findFirst({ where: { id, organizationId: auth.organizationId, deletedAt: null }, tx });
@@ -231,7 +261,7 @@ export class EmployeesService {
     return centre;
   }
 
-  private async assertUnique(tx: Tx, organizationId: string, employeeId: string | null, v: { workEmail?: string | null; pan?: string | null; aadhaar?: string | null }) {
+  async assertUnique(tx: Tx | undefined, organizationId: string, employeeId: string | null, v: { workEmail?: string | null; pan?: string | null; aadhaar?: string | null }) {
     const other = employeeId ? { id: { $ne: employeeId } } : {};
     if (v.workEmail && (await this.db.employee.findFirst({ where: { organizationId, workEmail: v.workEmail, ...other }, tx }))) {
       throw AppError.conflict("EMAIL_IN_USE", "Another employee already has this work email");
@@ -272,7 +302,24 @@ export class EmployeesService {
     throw AppError.conflict("CODE_GENERATION_FAILED", "Could not generate a free employee code");
   }
 
-  async create(auth: AuthContext, input: EmployeeCreateInput, meta: RequestMeta) {
+  /**
+   * Uses a code that was issued elsewhere (an import from the old system) and moves the counter
+   * past it, so generated codes never collide with imported ones.
+   */
+  private async claimCode(tx: Tx, organizationId: string, code: string): Promise<string> {
+    if (await this.db.employee.findFirst({ where: { organizationId, employeeCode: code }, tx })) {
+      throw AppError.conflict("CODE_IN_USE", `Employee code ${code} is already used`);
+    }
+    const org = await this.db.organization.findByIdOrThrow(organizationId, tx);
+    const m = code.startsWith(org.employeeCodePrefix) ? /^\d+$/.exec(code.slice(org.employeeCodePrefix.length)) : null;
+    if (m) {
+      const n = Number(m[0]);
+      await this.db.organization.updateMany({ where: { id: organizationId, employeeCodeNext: { $lte: n } }, data: { employeeCodeNext: n + 1 }, tx });
+    }
+    return code;
+  }
+
+  async create(auth: AuthContext, input: EmployeeCreateInput, meta: RequestMeta, opts: { employeeCode?: string | null } = {}) {
     const sensitiveProvided = this.providedSensitive(input);
     const id = await this.db.transaction(async (tx) => {
       const centre = await this.validateTerms(tx, auth, input);
@@ -281,7 +328,7 @@ export class EmployeesService {
       if (sensitiveProvided.length) this.access.assert(auth, "employee:read_sensitive", ctx);
       await this.assertUnique(tx, auth.organizationId, null, input);
 
-      const employeeCode = await this.nextCode(tx, auth.organizationId);
+      const employeeCode = opts.employeeCode ? await this.claimCode(tx, auth.organizationId, opts.employeeCode) : await this.nextCode(tx, auth.organizationId);
       const employeeId = uuidv7();
       await this.db.employee.create({
         data: {
@@ -330,7 +377,7 @@ export class EmployeesService {
           entityId: employeeId,
           actor: auth,
           // Identity and bank values are never written to the audit log; only which groups were provided.
-          changes: { employeeCode, name: `${input.firstName} ${input.lastName}`, centreId: centre.id, departmentId: input.departmentId, designationId: input.designationId, sensitiveFieldsProvided: sensitiveProvided },
+          changes: { employeeCode, imported: !!opts.employeeCode, name: `${input.firstName} ${input.lastName}`, centreId: centre.id, departmentId: input.departmentId, designationId: input.designationId, sensitiveFieldsProvided: sensitiveProvided },
           meta,
         },
         tx,

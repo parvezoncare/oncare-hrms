@@ -76,6 +76,15 @@ export const centreSchema = new Schema(
     state: nullable(String),
     postalCode: nullable(String),
     timezone: { type: String, default: "Asia/Kolkata" },
+    latitude: nullable(Number),
+    longitude: nullable(Number),
+    geofenceRadiusM: { type: Number, default: 100 },
+    workStart: { type: String, default: "09:00" },
+    workEnd: { type: String, default: "18:00" },
+    graceMinutes: { type: Number, default: 15 },
+    fullDayMinutes: { type: Number, default: 480 },
+    halfDayMinutes: { type: Number, default: 240 },
+    weeklyOffs: { type: [Number], default: [0] },
     isActive: { type: Boolean, default: true },
     deletedAt: nullable(Date),
   },
@@ -154,6 +163,7 @@ export const roleSchema = new Schema(
     description: nullable(String),
     isSystem: { type: Boolean, default: false },
     permissions: { type: [String], default: [] },
+    seededPermissions: { type: [String], default: undefined },
   },
   stamped,
 );
@@ -345,3 +355,58 @@ auditLogSchema.pre(["updateOne", "updateMany", "findOneAndUpdate", "findOneAndRe
 auditLogSchema.pre("save", function () {
   if (!this.isNew) immutable();
 });
+
+const PUNCH_TYPE = ["IN", "OUT"] as const;
+const PUNCH_SOURCE = ["WEB", "MOBILE", "MANUAL"] as const;
+const DAY_STATUS = ["PRESENT", "HALF_DAY", "ABSENT", "WEEKLY_OFF", "HOLIDAY", "LEAVE"] as const;
+
+export const attendanceEventSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    employeeId: ref(),
+    centreId: ref(),
+    date: str(),
+    type: { ...oneOf(PUNCH_TYPE), required: true },
+    at: { type: Date, required: true },
+    source: { ...oneOf(PUNCH_SOURCE), required: true },
+    latitude: nullable(Number),
+    longitude: nullable(Number),
+    accuracyM: nullable(Number),
+    distanceM: nullable(Number),
+    withinGeofence: nullable(Boolean),
+    createdById: ref(false),
+    note: nullable(String),
+  },
+  created,
+);
+attendanceEventSchema.index({ employeeId: 1, at: 1 });
+attendanceEventSchema.index({ employeeId: 1, date: 1 });
+attendanceEventSchema.index({ centreId: 1, date: 1 });
+attendanceEventSchema.pre(["updateOne", "updateMany", "findOneAndUpdate", "findOneAndReplace", "replaceOne", "deleteOne", "deleteMany", "findOneAndDelete"], () => {
+  throw new Error("Attendance punches are append-only (correct a day with a manual entry instead)");
+});
+
+export const attendanceDaySchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    employeeId: ref(),
+    centreId: ref(),
+    date: str(),
+    status: { ...oneOf(DAY_STATUS), required: true },
+    firstIn: nullable(Date),
+    lastOut: nullable(Date),
+    workedMinutes: { type: Number, default: 0 },
+    open: { type: Boolean, default: false },
+    late: { type: Boolean, default: false },
+    lateMinutes: { type: Number, default: 0 },
+    source: { ...oneOf(["AUTO", "MANUAL"]), default: "AUTO" },
+    manualReason: nullable(String),
+    manualById: ref(false),
+  },
+  stamped,
+);
+attendanceDaySchema.index({ employeeId: 1, date: 1 }, { unique: true });
+attendanceDaySchema.index({ centreId: 1, date: 1 });
+attendanceDaySchema.index({ organizationId: 1, date: 1 });

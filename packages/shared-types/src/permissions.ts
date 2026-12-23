@@ -38,6 +38,11 @@ export const PERMISSION_CATALOG = {
     "employee:read_sensitive": "View PAN, Aadhaar, bank and other identity details",
     "employee:read_compensation": "View salary and compensation details",
   },
+  attendance: {
+    "attendance:punch": "Punch in and out for yourself",
+    "attendance:read": "View attendance records",
+    "attendance:manage": "Mark or correct attendance for other people",
+  },
   user: {
     "user:read": "View user accounts and login history",
     "user:manage": "Create, disable and unlock user accounts",

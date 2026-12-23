@@ -74,3 +74,42 @@ export interface CreatedUserDto {
   temporaryPassword: string;
   invite: { requested: boolean; delivered: boolean; reason?: string };
 }
+
+export interface ImportRowDto {
+  /** 1-based line number in the file (the header is line 1). */
+  line: number;
+  employeeCode: string | null;
+  name: string;
+  status: "VALID" | "ERROR" | "IMPORTED";
+  errors: { column: string; message: string }[];
+  employeeId?: string;
+}
+export interface ImportResultDto {
+  dryRun: boolean;
+  total: number;
+  valid: number;
+  imported: number;
+  failed: number;
+  unknownColumns: string[];
+  rows: ImportRowDto[];
+}
+export interface ImportTemplateDto {
+  filename: string;
+  csv: string;
+  notes: string[];
+}
+
+export interface OrgChartItemDto {
+  id: string;
+  employeeCode: string;
+  name: string;
+  designation: string | null;
+  department: string | null;
+  centre: string | null;
+  managerId: string | null;
+}
+export interface OrgChartDto {
+  /** True when more people exist than the chart returns. */
+  truncated: boolean;
+  items: OrgChartItemDto[];
+}
