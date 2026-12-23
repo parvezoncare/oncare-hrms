@@ -1,0 +1,28 @@
+{
+  "name": "@peopleos/ui-tokens",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Design tokens shared by web (Tailwind theme) and mobile (NativeWind)",
+  "main": "./dist/index.js",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js"
+    },
+    "./theme.css": "./theme.css"
+  },
+  "files": ["dist", "theme.css"],
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@peopleos/config": "workspace:*",
+    "tsup": "^8.5.0",
+    "typescript": "~5.9.3"
+  }
+}

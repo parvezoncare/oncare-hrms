@@ -1,0 +1,23 @@
+/// Append-only. A database trigger (see migration) rejects UPDATE and DELETE, so history
+/// cannot be rewritten through the application or by an accidental query.
+model AuditLog {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String?  @db.Uuid
+  actorUserId    String?  @db.Uuid
+  actorEmail     String?
+  /// Dotted verb, e.g. `centre.create`, `auth.login_failed`, `user.grants_replaced`.
+  action         String
+  entityType     String
+  entityId       String?
+  /// Field-level change set. Sensitive values are redacted before being written.
+  changes        Json?
+  ipAddress      String?
+  userAgent      String?
+  requestId      String?
+  createdAt      DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([entityType, entityId])
+  @@index([actorUserId, createdAt])
+  @@index([action, createdAt])
+}

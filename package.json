@@ -1,0 +1,29 @@
+{
+  "name": "peopleos",
+  "private": true,
+  "version": "0.1.0",
+  "description": "PeopleOS - One Platform. Every Employee. Every Operation.",
+  "packageManager": "pnpm@10.34.10",
+  "engines": {
+    "node": ">=24.7.0",
+    "pnpm": ">=10"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev --parallel",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "db:generate": "pnpm --filter @peopleos/database generate",
+    "db:migrate": "pnpm --filter @peopleos/database migrate:dev",
+    "db:seed": "pnpm --filter @peopleos/api seed",
+    "infra:up": "docker compose -f infrastructure/docker/docker-compose.dev.yml up -d",
+    "infra:down": "docker compose -f infrastructure/docker/docker-compose.dev.yml down",
+    "format": "prettier --write \"**/*.{ts,tsx,json,md,css}\" --ignore-path .gitignore"
+  },
+  "devDependencies": {
+    "prettier": "^3.6.2",
+    "turbo": "^2.5.0",
+    "typescript": "~5.9.3"
+  }
+}

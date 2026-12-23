@@ -1,0 +1,23 @@
+node_modules/
+dist/
+.next/
+.turbo/
+coverage/
+*.tsbuildinfo
+.expo/
+playwright-report/
+test-results/
+
+# Secrets and local env. Only *.example files are committed.
+.env
+.env.*
+!.env.example
+
+# Generated Prisma client
+packages/database/src/generated/
+
+# Local data
+*.log
+.DS_Store
+uploads/
+email-previews/

@@ -1,0 +1,77 @@
+# Feature parity: Darwinbox (primary benchmark), Kredily, Frappe HR
+
+Goal: Oncare can switch off Kredily without losing any workflow it relies on, and the product feels as complete and configurable as enterprise HRMS suites. **Darwinbox is the main reference** (used widely by large Indian companies and MNCs); Frappe HR is the reference for open-source configurability (custom fields, workflows, rules without code).
+
+Sources: public product pages and documentation of each product, plus general product knowledge. This is a planning document, not a promise of identical behaviour. Confirmed Oncare requirements are marked **(confirmed)**.
+
+Status: **Done** = built and tested. **Next** = next phase. **Planned** = later.
+
+## Confirmed Oncare requirements
+
+| Requirement | Detail |
+|---|---|
+| Geolocation attendance with time (confirmed) | Employees check in/out from the phone; the server records the time and checks the location against the centre's geofence. Client-supplied time or GPS is never trusted |
+| Manual attendance too (confirmed) | HR and managers can mark or correct attendance by hand (for staff without phones, device failures, off-site duty). Every manual entry needs a reason, shows who entered it, and is audited |
+| Employee code ONC-001 (confirmed, provisional) | Prefix, padding and counter are settings. Done |
+| Mandatory employee details (confirmed) | First name, last name, gender, date of birth (18+), mobile, joining date, centre, department, post, employment type. PAN, Aadhaar and bank details are required before payroll, not before hiring. Done |
+| Email via Nodemailer (confirmed) | Invitations and password resets. Done. Notifications for approvals, payslips etc. arrive with their modules |
+| Build for Super Admin first (confirmed) | Super Admin and HR screens first; what each individual employee, manager and finance user sees is designed afterwards |
+
+## Core HR
+
+| Capability | Darwinbox | Kredily | Frappe HR | PeopleOS |
+|---|---|---|---|---|
+| Employee master with history | yes | yes | yes | **Done**: profile, employment history, transfers, archive |
+| Auto employee code | yes | yes | yes | **Done** (ONC-001) |
+| Centre / department / post structure | yes | location, dept | company, branch, dept | **Done**, departments per centre, posts per department |
+| Org chart | yes | yes | yes | Next (data is in place) |
+| Custom fields and forms | yes | limited | yes (no code) | Next |
+| Documents, letters, e-sign | yes | partial | attachments | Planned |
+| Bulk import/export | yes | yes | yes | Next (also serves Kredily migration) |
+| Employee self-service and manager self-service | yes | yes | yes | After Super Admin screens |
+| Roles, scoped permissions, audit trail | yes | basic | yes | **Done** |
+| Workflow engine (multi-level approvals, no code) | yes | basic | yes | Planned (Phase 5) |
+
+## Time and attendance
+
+| Capability | Darwinbox | Kredily | Frappe HR | PeopleOS |
+|---|---|---|---|---|
+| Mobile check-in with geofence / geotag, selfie | yes | yes | check-in log | Next (**confirmed**) |
+| Manual marking and regularisation with approval | yes | yes | Attendance Request | Next (**confirmed**) |
+| Biometric / device integration | yes | yes | via integration | Planned |
+| Shifts, rosters, rotating and night shifts | yes | basic | Shift Type / Assignment | Planned (hospitals need 24x7) |
+| Late, early, half-day, overtime, comp-off rules | yes | yes | yes | Planned |
+| Holiday calendars per location | yes | yes | Holiday List | Planned (per centre) |
+
+## Leave
+
+Leave types and policies by category and location, accrual, carry-forward, encashment, half-day, sandwich rules, team calendar, comp-off. All three products have these; **Planned** with attendance because LOP depends on both.
+
+## Payroll (India)
+
+Salary structures, CTC breakup, monthly run with preview and approval, LOP from attendance, arrears and revisions, PF, ESI, Professional Tax, TDS with regime choice and declarations, payslips, bank advice, Form 16 data, loans and advances, bonus and incentives, gratuity, full and final settlement. Darwinbox and Kredily cover these natively; Frappe HR through India localisation. **Planned** (Phase 6), with a finance reviewer. Employee records already collect the identity and bank fields payroll needs.
+
+**Hospital-specific gaps in all three products** (to design for): 24x7 rotating shifts and night allowance; visiting consultants and per-visit doctor pay with different TDS treatment; clinical licence and registration expiry reminders; a possible link with the Oncare HIMS.
+
+## Talent and operations
+
+| Area | Darwinbox | Kredily | Frappe HR | PeopleOS |
+|---|---|---|---|---|
+| Recruitment / ATS, offers | yes | add-on | yes | Planned |
+| Onboarding and exit, F&F | yes | yes | yes | Planned |
+| Performance: goals, appraisal cycles, 360 | yes | add-on | yes | Planned |
+| Learning | yes | - | basic | Planned |
+| Expenses and travel | yes | yes | yes | Planned |
+| Helpdesk / grievance | yes | - | yes | Planned |
+| Engagement, surveys, recognition | yes | partial | - | Planned |
+| Analytics and scheduled reports | yes | yes | report builder | Planned |
+| Native mobile apps | yes | yes | mobile web | Planned |
+| Notifications: email, WhatsApp, push | yes | yes | email | Email **Done** (invites, reset); rest Planned |
+
+## Recommended order from here
+
+1. **Finish people foundation** (small): org chart view, custom fields, bulk import of employees, documents.
+2. **Attendance** (geolocation + manual + shifts + holidays) **together with Leave and approvals**, then the **mobile app** for check-in.
+3. **Payroll** with a finance reviewer.
+4. Recruitment, onboarding/offboarding, expenses, assets, performance, helpdesk, reports.
+5. **Kredily migration** rehearsal using the bulk import built in step 1.

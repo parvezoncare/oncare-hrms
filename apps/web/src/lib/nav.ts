@@ -1,0 +1,75 @@
+import {
+  Briefcase,
+  GitBranch,
+  KeyRound,
+  LayoutDashboard,
+  MapPin,
+  ScrollText,
+  Settings,
+  ShieldCheck,
+  UserRound,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
+import type { PermissionCode } from "@peopleos/shared-types";
+
+export interface NavItem {
+  label: string;
+  href: string;
+  icon: LucideIcon;
+  /** Item is shown only to users holding this permission somewhere. The API still enforces it. */
+  permission?: PermissionCode;
+  keywords?: string[];
+  /** Highlight only on this exact path (a parent page whose children have their own entries). */
+  exact?: boolean;
+}
+
+export interface NavGroup {
+  label: string;
+  items: NavItem[];
+}
+
+export const NAV: NavGroup[] = [
+  { label: "Overview", items: [{ label: "Dashboard", href: "/", icon: LayoutDashboard }] },
+  {
+    label: "People",
+    items: [{ label: "Employees", href: "/employees", icon: UserRound, permission: "employee:read", keywords: ["staff", "directory", "hr", "onboarding", "add employee"] }],
+  },
+  {
+    label: "Organization",
+    items: [
+      { label: "Company profile", href: "/organization", icon: Settings, permission: "organization:read", keywords: ["settings", "branding", "pan", "tan", "gst", "company"], exact: true },
+      { label: "Centres", href: "/organization/centres", icon: MapPin, permission: "centre:read", keywords: ["branch", "office", "hospital", "head office", "location"] },
+      { label: "Departments", href: "/organization/departments", icon: GitBranch, permission: "department:read" },
+      { label: "Posts", href: "/organization/designations", icon: Briefcase, permission: "designation:read", keywords: ["designations", "titles", "grades", "roles"] },
+    ],
+  },
+  {
+    label: "Administration",
+    items: [
+      { label: "Users", href: "/admin/users", icon: Users, permission: "user:read", keywords: ["accounts", "access"] },
+      { label: "Roles & permissions", href: "/admin/roles", icon: KeyRound, permission: "role:read", keywords: ["rbac"] },
+      { label: "Audit log", href: "/admin/audit-log", icon: ScrollText, permission: "audit:read", keywords: ["history", "activity"] },
+    ],
+  },
+  {
+    label: "Account",
+    items: [{ label: "Security", href: "/account/security", icon: ShieldCheck, keywords: ["password", "mfa", "2fa", "sessions"] }],
+  },
+];
+
+export const ALL_NAV_ITEMS: NavItem[] = NAV.flatMap((g) => g.items);
+
+export function isActivePath(pathname: string, item: Pick<NavItem, "href" | "exact">): boolean {
+  if (item.href === "/" || item.exact) return pathname === item.href;
+  return pathname === item.href || pathname.startsWith(`${item.href}/`);
+}
+
+/** Breadcrumb trail derived from the nav tree, so every page gets consistent crumbs. */
+export function breadcrumbsFor(pathname: string): { label: string; href?: string }[] {
+  if (pathname === "/") return [{ label: "Dashboard" }];
+  const hit = ALL_NAV_ITEMS.filter((i) => i.href !== "/" && isActivePath(pathname, i)).sort((a, b) => b.href.length - a.href.length)[0];
+  if (!hit) return [{ label: "Dashboard", href: "/" }];
+  const group = NAV.find((g) => g.items.includes(hit));
+  return [{ label: "Dashboard", href: "/" }, ...(group && group.label !== "Overview" ? [{ label: group.label }] : []), { label: hit.label }];
+}

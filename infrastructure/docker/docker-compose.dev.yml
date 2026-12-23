@@ -1,0 +1,42 @@
+# PeopleOS local development infrastructure.
+# Host ports are deliberately non-default (5433 / 6380) so this stack never collides
+# with other projects' Postgres/Redis containers running on the same machine.
+name: peopleos-dev
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: peopleos-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: peopleos
+      POSTGRES_PASSWORD: peopleos_dev_only
+      POSTGRES_DB: peopleos
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - peopleos_pg_data:/var/lib/postgresql/data
+      - ./postgres-init.sql:/docker-entrypoint-initdb.d/10-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U peopleos -d peopleos"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: peopleos-redis
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6380:6379"
+    volumes:
+      - peopleos_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  peopleos_pg_data:
+  peopleos_redis_data:
