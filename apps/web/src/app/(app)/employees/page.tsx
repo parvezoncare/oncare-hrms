@@ -8,6 +8,7 @@ import { Plus, Search, Upload, UserRound } from "lucide-react";
 import type { EmployeeListItemDto } from "@peopleos/shared-types";
 import { DataTable, DefaultEmpty, type Column } from "@/components/common/data-table";
 import { ErrorState, PageHeader } from "@/components/common/page";
+import { EmployeeAvatar } from "@/components/employees/employee-avatar";
 import { EMPLOYMENT_TYPE_LABEL, STATUS_LABEL, fullName } from "@/components/employees/options";
 import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
@@ -15,7 +16,6 @@ import { Input, Select } from "@/components/ui/form-controls";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useDebounced } from "@/lib/hooks";
-import { initials } from "@/lib/utils";
 
 const PAGE_SIZE = 20;
 
@@ -48,9 +48,16 @@ export default function EmployeesPage() {
       header: "Employee",
       cell: (e) => (
         <div className="flex items-center gap-3">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-soft text-xs font-semibold text-primary">{initials(fullName(e))}</span>
+          <EmployeeAvatar id={e.id} name={fullName(e)} hasPhoto={e.hasPhoto} />
           <div className="min-w-0">
-            <div className="truncate font-medium">{fullName(e)}</div>
+            <div className="flex items-center gap-2">
+              <span className="truncate font-medium">{fullName(e)}</span>
+              {e.missingProfile.length > 0 && (
+                <Badge tone="warning" title={`Missing: ${e.missingProfile.join(", ")}`}>
+                  Profile incomplete
+                </Badge>
+              )}
+            </div>
             <div className="text-xs text-subtle">{e.employeeCode}</div>
           </div>
         </div>
@@ -71,7 +78,7 @@ export default function EmployeesPage() {
     },
     { key: "centre", header: "Centre", hideOnMobile: true, cell: (e) => e.employment?.centre.name ?? "—" },
     { key: "type", header: "Type", hideOnMobile: true, cell: (e) => (e.employment ? (EMPLOYMENT_TYPE_LABEL[e.employment.employmentType] ?? e.employment.employmentType) : "—") },
-    { key: "contact", header: "Mobile", hideOnMobile: true, cell: (e) => <span className="tabular-nums text-muted">{e.mobile}</span> },
+    { key: "contact", header: "Mobile", hideOnMobile: true, cell: (e) => <span className="tabular-nums text-muted">{e.mobile ?? "—"}</span> },
     { key: "status", header: "Status", cell: (e) => <Badge tone={STATUS_LABEL[e.status]?.tone ?? "neutral"}>{STATUS_LABEL[e.status]?.label ?? e.status}</Badge> },
   ];
 

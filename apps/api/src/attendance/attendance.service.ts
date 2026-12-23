@@ -238,7 +238,8 @@ export class AttendanceService {
     const rows = await this.db.attendanceDay.findMany({ where: { employeeId, date: { $gte: from, $lte: to } } });
     const byDate = new Map(rows.map((r) => [r.date, r]));
     const today = istDateKey(new Date());
-    const joined = istDateKey(employee.dateOfJoining);
+    // A joining date HR has not entered yet means no lower limit.
+    const joined = employee.dateOfJoining ? istDateKey(employee.dateOfJoining) : "1970-01-01";
     const calendar = await this.holidays.calendar(employee.organizationId, from, to);
     // Approved leave shows as LEAVE on days the person did not punch.
     const leaves = await this.db.leaveRequest.findMany({ where: { employeeId, status: "APPROVED", fromDate: { $lte: to }, toDate: { $gte: from } } });
@@ -294,7 +295,7 @@ export class AttendanceService {
     // A future date is allowed: it shows who is already on leave, on a holiday or on a weekly off.
 
     const and: Record<string, unknown>[] = [
-      { organizationId: auth.organizationId, deletedAt: null, status: { $in: ["ACTIVE", "ON_NOTICE"] }, dateOfJoining: { $lte: istInstant(date, "23:59") } },
+      { organizationId: auth.organizationId, deletedAt: null, status: { $in: ["ACTIVE", "ON_NOTICE"] }, $or: [{ dateOfJoining: null }, { dateOfJoining: { $lte: istInstant(date, "23:59") } }] },
       await this.employees.visibility(auth, "attendance:read"),
     ];
     if (q.centreId) and.push({ id: { $in: await this.db.employment.distinct("employeeId", { effectiveTo: null, centreId: q.centreId }) } });
@@ -386,7 +387,7 @@ export class AttendanceService {
     if (!employee) throw AppError.notFound("Employee");
     this.access.assertVisible(auth, permission, await this.employees.contextFor(employeeId, tx), "Employee");
     if (date > istDateKey(new Date())) throw AppError.badRequest("DATE_IN_FUTURE", "You cannot mark attendance for a future date.");
-    if (date < istDateKey(employee.dateOfJoining)) throw AppError.badRequest("BEFORE_JOINING", "That date is before the employee joined.");
+    if (date < (employee.dateOfJoining ? istDateKey(employee.dateOfJoining) : "1970-01-01")) throw AppError.badRequest("BEFORE_JOINING", "That date is before the employee joined.");
     const centre = await this.centreOfEmployee(employeeId, tx);
     if (!centre) throw AppError.conflict("NO_CURRENT_EMPLOYMENT", "This employee has no current centre.");
     return { employee, centre };

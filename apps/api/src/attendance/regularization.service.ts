@@ -38,7 +38,7 @@ export class RegularizationService {
     const today = istDateKey(new Date());
     if (input.date > today) throw AppError.badRequest("DATE_IN_FUTURE", "You cannot correct a day that has not happened yet.");
     if (input.date < addDays(today, -WINDOW_DAYS)) throw AppError.badRequest("TOO_OLD", `Corrections can be requested for the last ${WINDOW_DAYS} days. Ask HR to mark older days.`);
-    if (input.date < istDateKey(employee.dateOfJoining)) throw AppError.badRequest("BEFORE_JOINING", "That date is before you joined.");
+    if (input.date < (employee.dateOfJoining ? istDateKey(employee.dateOfJoining) : "1970-01-01")) throw AppError.badRequest("BEFORE_JOINING", "That date is before you joined.");
     const employment = await this.db.employment.findFirst({ where: { employeeId: employee.id, effectiveTo: null } });
     if (!employment) throw AppError.conflict("NO_CURRENT_EMPLOYMENT", "You have no current centre.");
 

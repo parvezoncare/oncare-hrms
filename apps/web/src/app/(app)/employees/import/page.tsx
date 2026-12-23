@@ -14,9 +14,11 @@ import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
 const NOTES = [
-  "Required: first name, last name, gender, date of birth, mobile, date of joining, centre, department and post.",
+  "To add people: first name, last name, centre, department and post. Gender, date of birth, mobile and date of joining can wait; those people show as Profile incomplete.",
+  "To complete people already in the system, import a file with the same employee code. Only filled-in cells are written; blank cells never erase anything.",
+  "A CSV exported from Frappe HR can be imported as it is. Its branches and departments are matched to Oncare's; Insurance, Medical Directorate and employees with status Left are left out.",
   "Dates can be 2025-04-01 or 01/04/2025. Centre, department and post accept the code or the exact name from Organization.",
-  "Leave employeeCode blank to get the next number (ONC-001, ONC-002 …), or fill it to keep an existing code from the old system.",
+  "Leave employeeCode blank to get the next number (ONC001, ONC002 …), or fill it to keep an existing code from the old system.",
   "reportingManagerCode is the manager's employee code. The manager must already exist or appear earlier in the file.",
   "PAN, Aadhaar and bank details are optional here, are checked, and are stored encrypted.",
 ];
@@ -49,7 +51,7 @@ export default function ImportEmployeesPage() {
     onSuccess: (r) => {
       setResult(r);
       if (!r.dryRun) {
-        toast.success(`${r.imported} employee${r.imported === 1 ? "" : "s"} imported`);
+        toast.success(r.updated ? `${r.imported} added, ${r.updated} completed` : `${r.imported} employee${r.imported === 1 ? "" : "s"} imported`);
         void qc.invalidateQueries({ queryKey: ["employees"] });
         void qc.invalidateQueries({ queryKey: ["setup-summary"] });
       }
@@ -72,6 +74,8 @@ export default function ImportEmployeesPage() {
 
   const problems = result?.rows.filter((r) => r.status === "ERROR") ?? [];
   const done = result && !result.dryRun;
+  const toComplete = result?.rows.filter((r) => r.action === "UPDATE" && r.status === "VALID").length ?? 0;
+  const notes = result?.rows.filter((r) => r.status !== "ERROR" && r.warnings.length > 0) ?? [];
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -126,8 +130,10 @@ export default function ImportEmployeesPage() {
             <CardTitle>{done ? "3. Import finished" : "3. Check the result"}</CardTitle>
             <CardDescription>
               {done
-                ? `${result.imported} of ${result.total} rows were saved${result.failed ? `, ${result.failed} were skipped` : ""}.`
-                : `${result.valid} of ${result.total} rows are ready${result.failed ? `, ${result.failed} need fixing` : ""}.`}
+                ? result.updated || result.unchanged || result.skipped
+                  ? `${result.imported} added, ${result.updated} completed, ${result.unchanged} already up to date, ${result.skipped} left out on purpose${result.failed ? `, ${result.failed} failed` : ""}.`
+                  : `${result.imported} of ${result.total} rows were saved${result.failed ? `, ${result.failed} were skipped` : ""}.`
+                : `${result.valid} of ${result.total} rows are ready${result.failed ? `, ${result.failed} need fixing` : ""}.${result.skipped ? ` ${result.skipped} will be left out on purpose.` : ""}${toComplete ? ` ${toComplete} are people already in the system; only their filled-in cells are written.` : ""}`}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -141,8 +147,24 @@ export default function ImportEmployeesPage() {
                   <TriangleAlert className="size-3" aria-hidden /> {result.failed} {done ? "skipped" : "with problems"}
                 </Badge>
               )}
+              {done && result.updated > 0 && <Badge tone="info">{result.updated} completed</Badge>}
+              {result.skipped > 0 && <Badge tone="neutral">{result.skipped} left out on purpose</Badge>}
               {result.unknownColumns.length > 0 && <Badge tone="warning">Ignored columns: {result.unknownColumns.join(", ")}</Badge>}
             </div>
+
+            {notes.length > 0 && (
+              <details className="rounded-lg border border-border px-3 py-2 text-[13px]">
+                <summary className="cursor-pointer font-medium">Notes ({notes.length})</summary>
+                <ul className="mt-2 space-y-0.5 text-muted">
+                  {notes.slice(0, 200).map((r) => (
+                    <li key={r.line}>
+                      Line {r.line}
+                      {r.name ? `, ${r.name}` : ""}: {r.warnings.join("; ")}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
 
             {problems.length > 0 && (
               <div className="rounded-lg border border-border">

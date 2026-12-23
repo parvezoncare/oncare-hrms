@@ -11,6 +11,7 @@ import { loadEnv } from "../src/config/env";
 import { ensureDefaultDocumentTypes } from "../src/documents/default-document-types";
 import { ensureDefaultLeaveTypes } from "../src/leave/default-leave-types";
 import { ensureCompanyEntity } from "../src/org/company";
+import { CENTRE_POSTS, EXTRA_HO_DEPARTMENTS, HO_POSTS, postCodeFor } from "../src/employees/frappe-mapping";
 
 interface CentreSeed {
   code: string;
@@ -61,6 +62,10 @@ const HOSPITAL: DepartmentSeed[] = [
   { code: "SUPP", name: "Support", posts: [{ code: "other_staff", name: "Other Staff" }] },
 ];
 
+/** The departments and posts the old HR system (Frappe) uses, added to the HIMS-based ones so an export can be imported as it is. */
+const postsOf = (names: string[]) => names.map((name) => ({ code: postCodeFor(name), name }));
+const HO_DEPARTMENTS: DepartmentSeed[] = [...HEAD_OFFICE, ...EXTRA_HO_DEPARTMENTS.map((d) => ({ ...d, posts: [] }))].map((d) => ({ ...d, posts: [...d.posts, ...postsOf(HO_POSTS[d.code] ?? [])] }));
+const HOSPITAL_DEPARTMENTS: DepartmentSeed[] = HOSPITAL.map((d) => ({ ...d, posts: [...d.posts, ...postsOf(CENTRE_POSTS.filter((p) => p.department === d.code).map((p) => p.post))] }));
 /** Login roles that mirror the HIMS roles. Center Manager and Super Administrator already exist as built-in roles. */
 const LOGIN_ROLES: [string, string][] = [
   ["DOCTOR", "Doctor"],
@@ -80,6 +85,8 @@ async function main() {
     const entity = await ensureCompanyEntity(db, org.id);
     const leaveTypes = await ensureDefaultLeaveTypes(db, org.id);
     const documentTypes = await ensureDefaultDocumentTypes(db, org.id);
+    // Employee codes look like ONC001. Only changed while no employee has a code yet.
+    if (org.employeeCodePrefix !== "ONC" && (await db.employee.count({ where: { organizationId: org.id } })) === 0) await db.organization.update({ where: { id: org.id }, data: { employeeCodePrefix: "ONC" } });
     const created = { centres: 0, departments: 0, posts: 0, roles: 0 };
 
     for (const c of CENTRES) {
@@ -88,7 +95,7 @@ async function main() {
         centre = await db.centre.create({ data: { organizationId: org.id, legalEntityId: entity.id, ...c } });
         created.centres++;
       }
-      for (const d of c.type === "HEAD_OFFICE" ? HEAD_OFFICE : HOSPITAL) {
+      for (const d of c.type === "HEAD_OFFICE" ? HO_DEPARTMENTS : HOSPITAL_DEPARTMENTS) {
         let dept = await db.department.findFirst({ where: { centreId: centre.id, code: d.code } });
         if (!dept) {
           dept = await db.department.create({ data: { organizationId: org.id, centreId: centre.id, code: d.code, name: d.name } });

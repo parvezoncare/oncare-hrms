@@ -1,5 +1,6 @@
 import path from "node:path";
 import { config as loadDotenv } from "dotenv";
+import { repoRoot } from "./repo-root";
 import { z } from "zod";
 
 const boolish = z
@@ -53,7 +54,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     if (cached) return cached;
     if (source.NODE_ENV !== "production") {
       // Same depth from src/config (ts) and dist/config (compiled): <repo>/.env
-      loadDotenv({ path: path.resolve(__dirname, "../../../../.env"), quiet: true });
+      loadDotenv({ path: path.join(repoRoot(__dirname), ".env"), quiet: true });
     }
   }
   const parsed = schema.safeParse(source);

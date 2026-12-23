@@ -11,7 +11,10 @@
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --runInBand",
     "seed": "tsx scripts/seed.ts",
     "import:structure": "tsx scripts/import-structure.ts",
-    "import:employees": "tsx scripts/import-employees.ts",
+    "scripts:build": "tsc -p tsconfig.scripts.json",
+    "import:employees": "pnpm scripts:build && node .script-build/scripts/import-employees.js",
+    "import:photos": "pnpm scripts:build && node .script-build/scripts/import-photos.js",
+    "frappe:csv": "tsx scripts/frappe-csv.ts",
     "emails:preview": "tsx scripts/preview-emails.ts"
   },
   "dependencies": {

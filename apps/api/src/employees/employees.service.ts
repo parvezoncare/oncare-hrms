@@ -2,7 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { attach, contains, uuidv7, type EmployeeRow, type EmploymentRow } from "@peopleos/database";
 import { can, hasPermission, type ResourceContext } from "@peopleos/business-rules";
 import type { PermissionCode } from "@peopleos/shared-types";
-import type { EmployeeCreateInput, EmployeeListQuery, EmployeeTransferInput, EmployeeUpdateInput } from "@peopleos/validation";
+import type { EmployeeImportRowInput, EmployeeListQuery, EmployeeTransferInput, EmployeeUpdateInput } from "@peopleos/validation";
 import { AccessService } from "../access/access.service";
 import { AuditService, diff } from "../audit/audit.service";
 import { AppError } from "../common/app-error";
@@ -13,7 +13,9 @@ import { DB, type Db, type Tx } from "../infra/infra.module";
 import { SessionService } from "../auth/session.service";
 import { page } from "../org/list";
 import { UsersService } from "../users/users.service";
-import { toEmployeeDto, toEmploymentDto } from "./employee-dto";
+import { StorageService } from "../storage/storage.service";
+import { missingProfileOf, toEmployeeDto, toEmploymentDto } from "./employee-dto";
+import { sniffImage } from "./image-kind";
 
 const toDate = (s: string) => new Date(`${s}T00:00:00Z`);
 const dayBefore = (s: string) => new Date(toDate(s).getTime() - 86_400_000);
@@ -43,6 +45,7 @@ export class EmployeesService {
     private readonly users: UsersService,
     private readonly sessions: SessionService,
     private readonly customFields: CustomFieldsService,
+    private readonly storage: StorageService,
   ) {}
 
   // ----------------------------------------------------------------------- scope helpers
@@ -171,8 +174,10 @@ export class EmployeesService {
       status: r.status,
       mobile: r.mobile,
       workEmail: r.workEmail,
-      dateOfJoining: r.dateOfJoining.toISOString().slice(0, 10),
+      dateOfJoining: r.dateOfJoining ? r.dateOfJoining.toISOString().slice(0, 10) : null,
       hasLogin: !!r.user,
+      hasPhoto: !!r.photoKey,
+      missingProfile: missingProfileOf(r),
       employment: r.employments[0] ? toEmploymentDto(r.employments[0]) : null,
     }));
     return page(items, total, q);
@@ -201,6 +206,7 @@ export class EmployeesService {
           department: e?.department.name ?? null,
           centre: e?.centre.name ?? null,
           managerId: e?.reportingManagerId ?? null,
+          hasPhoto: !!r.photoKey,
         };
       }),
     };
@@ -322,7 +328,7 @@ export class EmployeesService {
     return code;
   }
 
-  async create(auth: AuthContext, input: EmployeeCreateInput, meta: RequestMeta, opts: { employeeCode?: string | null } = {}) {
+  async create(auth: AuthContext, input: EmployeeImportRowInput, meta: RequestMeta, opts: { employeeCode?: string | null } = {}) {
     const sensitiveProvided = this.providedSensitive(input);
     const id = await this.db.transaction(async (tx) => {
       const centre = await this.validateTerms(tx, auth, input);
@@ -342,7 +348,7 @@ export class EmployeesService {
           firstName: input.firstName,
           lastName: input.lastName,
           gender: input.gender,
-          dateOfBirth: toDate(input.dateOfBirth),
+          dateOfBirth: input.dateOfBirth ? toDate(input.dateOfBirth) : null,
           maritalStatus: input.maritalStatus,
           bloodGroup: input.bloodGroup,
           mobile: input.mobile,
@@ -354,7 +360,7 @@ export class EmployeesService {
           emergencyContactName: input.emergencyContactName,
           emergencyContactRelation: input.emergencyContactRelation,
           emergencyContactPhone: input.emergencyContactPhone,
-          dateOfJoining: toDate(input.dateOfJoining),
+          dateOfJoining: input.dateOfJoining ? toDate(input.dateOfJoining) : null,
           probationEndDate: input.probationEndDate ? toDate(input.probationEndDate) : null,
           customFields: custom.values,
           ...this.seal(employeeId, input),
@@ -370,7 +376,8 @@ export class EmployeesService {
           designationId: input.designationId,
           reportingManagerId: input.reportingManagerId,
           employmentType: input.employmentType,
-          effectiveFrom: toDate(input.dateOfJoining),
+          // A person imported without a joining date starts today; importing the date later moves this back.
+          effectiveFrom: input.dateOfJoining ? toDate(input.dateOfJoining) : toDate(new Date().toISOString().slice(0, 10)),
           changeReason: "JOINING",
         },
         tx,
@@ -436,6 +443,107 @@ export class EmployeesService {
     return this.get(auth, id);
   }
 
+  // ------------------------------------------------------------------------ imports and photos
+
+  /**
+   * Completes or corrects an employee from an import row. Only the fields named in `fields` (the
+   * non-blank cells of the row) are written, so a partial export never erases what HR already
+   * entered. `terms` is set when the row carried centre, department, post, manager or type: the
+   * current employment is corrected in place (a correction, not a transfer, so no history row).
+   */
+  async importUpdate(
+    auth: AuthContext,
+    id: string,
+    input: EmployeeImportRowInput,
+    fields: ReadonlySet<string>,
+    terms: { centreId: string; departmentId: string; designationId: string; reportingManagerId: string | null; employmentType: EmployeeImportRowInput["employmentType"] | null } | null,
+    meta: RequestMeta,
+  ): Promise<string[]> {
+    const sensitiveProvided = SENSITIVE_KEYS.filter((k) => fields.has(k) && !!input[k]);
+    return this.db.transaction(async (tx) => {
+      const { row: before, ctx } = await this.loadVisible(auth, id, tx);
+      this.access.assert(auth, "employee:update", ctx);
+      if (sensitiveProvided.length) this.access.assert(auth, "employee:read_sensitive", ctx);
+      if (before.status === "ARCHIVED" || before.status === "EXITED") throw AppError.conflict("EMPLOYEE_INACTIVE", "Archived employees cannot be changed");
+      await this.assertUnique(tx, auth.organizationId, id, {
+        workEmail: fields.has("workEmail") ? input.workEmail : null,
+        pan: fields.has("pan") ? input.pan : null,
+        aadhaar: fields.has("aadhaar") ? input.aadhaar : null,
+      });
+
+      const changed: string[] = [];
+      const data: Record<string, unknown> = {};
+      const set = (key: string, value: unknown, label = key) => {
+        if (!fields.has(key) || value === null || value === undefined || value === "") return;
+        const old = (before as unknown as Record<string, unknown>)[key];
+        const same = old instanceof Date && value instanceof Date ? old.getTime() === value.getTime() : old === value;
+        if (same) return;
+        data[key] = value;
+        changed.push(label);
+      };
+      for (const k of ["firstName", "lastName", "gender", "maritalStatus", "bloodGroup", "mobile", "alternateMobile", "workEmail", "personalEmail", "currentAddress", "permanentAddress", "emergencyContactName", "emergencyContactRelation", "emergencyContactPhone"] as const) set(k, input[k]);
+      for (const k of ["dateOfBirth", "dateOfJoining", "probationEndDate"] as const) set(k, input[k] ? toDate(input[k]!) : null);
+      const sealed = this.seal(id, Object.fromEntries(SENSITIVE_KEYS.filter((k) => fields.has(k)).map((k) => [k, input[k]])) as SensitiveInput);
+      Object.assign(data, sealed);
+      changed.push(...sensitiveProvided);
+
+      if (Object.keys(data).length) await this.db.employee.update({ where: { id }, data, tx });
+
+      // A joining date supplied for someone who had none also dates their first employment record.
+      if (data.dateOfJoining && !before.dateOfJoining) {
+        const all = await this.db.employment.findMany({ where: { employeeId: id }, orderBy: { effectiveFrom: "asc" }, tx });
+        if (all.length === 1) await this.db.employment.update({ where: { id: all[0]!.id }, data: { effectiveFrom: data.dateOfJoining as Date }, tx });
+      }
+
+      if (terms) {
+        const current = before.employments[0];
+        const centre = await this.validateTerms(tx, auth, terms, id);
+        this.access.assert(auth, "employee:update", { centreId: centre.id, legalEntityId: centre.legalEntityId, ownerEmployeeId: id, managerChainIds: ctx.managerChainIds });
+        if (!current) throw AppError.conflict("NO_CURRENT_EMPLOYMENT", "Employee has no current employment record");
+        const type = terms.employmentType ?? current.employmentType;
+        const diffs = [
+          current.centreId !== terms.centreId && "centre",
+          current.departmentId !== terms.departmentId && "department",
+          current.designationId !== terms.designationId && "post",
+          (current.reportingManagerId ?? null) !== terms.reportingManagerId && "manager",
+          current.employmentType !== type && "employmentType",
+        ].filter(Boolean) as string[];
+        if (diffs.length) {
+          await this.db.employment.update({ where: { id: current.id }, data: { legalEntityId: centre.legalEntityId, centreId: terms.centreId, departmentId: terms.departmentId, designationId: terms.designationId, reportingManagerId: terms.reportingManagerId, employmentType: type }, tx });
+          changed.push(...diffs);
+        }
+      }
+
+      if (changed.length) {
+        await this.audit.record({ action: "employee.import_update", entityType: "Employee", entityId: id, actor: auth, changes: { fieldsChanged: changed }, meta }, tx);
+      }
+      return changed;
+    });
+  }
+
+  /** The profile photo, for anyone who may read this employee. */
+  async photo(auth: AuthContext, id: string): Promise<{ bytes: Buffer; mime: string }> {
+    const { row } = await this.loadVisible(auth, id);
+    if (!row.photoKey || !row.photoMime) throw AppError.notFound("Photo");
+    return { bytes: await this.storage.get(row.photoKey), mime: row.photoMime };
+  }
+
+  async setPhoto(auth: AuthContext, id: string, bytes: Buffer, meta: RequestMeta) {
+    const kind = sniffImage(bytes);
+    if (!kind) throw AppError.badRequest("FILE_TYPE_NOT_ALLOWED", "Upload a JPEG, PNG or WebP picture.");
+    const { row, ctx } = await this.loadVisible(auth, id);
+    this.access.assert(auth, "employee:update", ctx);
+    const key = await this.storage.put("photos", kind.ext, bytes);
+    try {
+      await this.db.employee.update({ where: { id }, data: { photoKey: key, photoMime: kind.mime } });
+    } catch (e) {
+      await this.storage.remove(key).catch(() => undefined);
+      throw e;
+    }
+    if (row.photoKey) await this.storage.remove(row.photoKey).catch(() => undefined);
+    await this.audit.record({ action: "employee.photo_set", entityType: "Employee", entityId: id, actor: auth, changes: { bytes: bytes.length }, meta });
+    return { ok: true };
+  }
   /** Changes centre, department, post, manager or type from a date, keeping the previous terms as history. */
   async transfer(auth: AuthContext, id: string, input: EmployeeTransferInput, meta: RequestMeta) {
     await this.db.transaction(async (tx) => {

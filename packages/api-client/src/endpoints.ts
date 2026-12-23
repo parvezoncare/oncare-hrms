@@ -162,6 +162,7 @@ export function createEndpoints(c: ApiClient) {
       history: (id: string) => c.get<{ items: EmploymentDto[] }>(`/employees/${id}/employment-history`),
       setStatus: (id: string, status: "ACTIVE" | "ARCHIVED") => c.patch<EmployeeDto>(`/employees/${id}/status`, { status }),
       orgChart: (q?: Query) => c.get<OrgChartDto>("/employees/org-chart", q),
+      setPhoto: (id: string, form: FormData) => c.put<{ ok: boolean }>(`/employees/${id}/photo`, form as unknown as object),
     importTemplate: () => c.get<ImportTemplateDto>("/employees/import/template"),
     importCsv: (csv: string, dryRun: boolean) => c.post<ImportResultDto>("/employees/import", { csv, dryRun }),
     createLogin: (id: string, sendInvite: boolean) => c.post<CreatedUserDto>(`/employees/${id}/login`, { sendInvite }),

@@ -1,4 +1,6 @@
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, Put, Query } from "@nestjs/common";
+import { Body, Controller, Get, Header, HttpCode, Param, Patch, Post, Put, Query, StreamableFile, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
+import { memoryStorage } from "multer";
 import {
   createLoginSchema,
   employeeCreateSchema,
@@ -10,11 +12,13 @@ import {
   employeeUpdateSchema,
   idSchema,
 } from "@peopleos/validation";
+import { AppError } from "../common/app-error";
 import type { AuthContext, RequestMeta } from "../common/auth-context";
 import { CurrentAuth, Meta, RequirePermission } from "../common/decorators";
 import { parse } from "../common/zod";
 import { EmployeeImportService } from "./employee-import.service";
 import { EmployeesService } from "./employees.service";
+import { MAX_PHOTO_BYTES } from "./image-kind";
 
 const id = (raw: string) => parse(idSchema, raw);
 
@@ -56,6 +60,24 @@ export class EmployeesController {
   @RequirePermission("employee:read")
   get(@CurrentAuth() auth: AuthContext, @Param("id") p: string) {
     return this.svc.get(auth, id(p));
+  }
+
+  /** The picture is shown inline in the app, so only the three image types the upload accepts are ever served. */
+  @Get(":id/photo")
+  @RequirePermission("employee:read")
+  @Header("Cache-Control", "private, max-age=300")
+  @Header("X-Content-Type-Options", "nosniff")
+  async photo(@CurrentAuth() auth: AuthContext, @Param("id") p: string) {
+    const f = await this.svc.photo(auth, id(p));
+    return new StreamableFile(f.bytes, { type: f.mime });
+  }
+
+  @Put(":id/photo")
+  @RequirePermission("employee:update")
+  @UseInterceptors(FileInterceptor("file", { storage: memoryStorage(), limits: { fileSize: MAX_PHOTO_BYTES, files: 1, fields: 0 } }))
+  setPhoto(@CurrentAuth() auth: AuthContext, @Param("id") p: string, @UploadedFile() file: Express.Multer.File | undefined, @Meta() meta: RequestMeta) {
+    if (!file) throw AppError.badRequest("FILE_REQUIRED", "Choose a picture to upload.");
+    return this.svc.setPhoto(auth, id(p), file.buffer, meta);
   }
 
   @Get(":id/employment-history")

@@ -193,6 +193,32 @@ export const employeeCreateSchema = z
 export type EmployeeCreateInput = z.infer<typeof employeeCreateSchema>;
 
 /**
+ * One row of a bulk import. Unlike hiring, gender, date of birth, mobile and joining date may be
+ * blank: people brought over from the old system start with an incomplete profile, and HR completes
+ * it by importing the old system's export again (rows are matched by employee code).
+ */
+export const employeeImportRowSchema = z
+  .object({
+    firstName: personal.firstName,
+    lastName: personal.lastName,
+    gender: optionalEnum(GENDERS),
+    dateOfBirth: optionalOf(personal.dateOfBirth),
+    mobile: optionalOf(mobileSchema),
+    ...optionalProfile,
+    ...sensitive,
+    ...employmentTerms,
+    dateOfJoining: optionalDate,
+    probationEndDate: optionalDate,
+    customFields: customFieldValuesSchema,
+  })
+  .superRefine((v, ctx) => {
+    emergencyAllOrNone(v, ctx);
+    bankAllOrNone(v, ctx);
+    if (v.dateOfJoining && v.dateOfBirth && v.dateOfJoining < v.dateOfBirth) ctx.addIssue({ code: "custom", path: ["dateOfJoining"], message: "Joining date cannot be before the date of birth" });
+    if (v.probationEndDate && v.dateOfJoining && v.probationEndDate < v.dateOfJoining) ctx.addIssue({ code: "custom", path: ["probationEndDate"], message: "Probation cannot end before joining" });
+  });
+export type EmployeeImportRowInput = z.infer<typeof employeeImportRowSchema>;
+/**
  * Update replaces personal and contact details. Sensitive fields are replace-only: leave them
  * blank to keep the stored value. Employment terms change through a transfer so history is kept.
  */

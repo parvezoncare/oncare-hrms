@@ -31,7 +31,7 @@ Legend: **Tested** = automated tests pass. **Built, untested** = code exists, no
 
 **People (Phase 3, first slice)**
 - Employee directory with search and filters, add employee, profile, edit, transfer with employment history, archive and restore, create sign-in for an employee.
-- Employee code generated per organization settings: **ONC-001, ONC-002 …** (prefix, padding and counter are settings). Concurrent hires get distinct codes.
+- Employee code generated per organization settings: **ONC001, ONC002 …** (prefix, padding and counter are settings). Concurrent hires get distinct codes.
 - Mandatory details enforced: first name, last name, gender, date of birth (18+), mobile, joining date, centre, department, post, employment type. Aadhaar checksum, PAN, IFSC, mobile format validated.
 - PAN, Aadhaar and bank account stored encrypted; masked unless the viewer has permission; duplicate PAN and Aadhaar detected without decrypting; audit entries never contain these values.
 - Scope: centre-scoped HR sees only their centre; reporting managers see their team; employees see themselves.
@@ -54,7 +54,7 @@ Legend: **Tested** = automated tests pass. **Built, untested** = code exists, no
 
 ## Built to confirm with you
 
-- Employee code format `ONC-001` is provisional, as agreed.
+- Employee code format `ONC001` is provisional, as agreed.
 - Session lifetimes (web 12 h, mobile 30 d) and lockout (5 attempts, 15 min) are my assumptions.
 
 ## Not started (Planned)

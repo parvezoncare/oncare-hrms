@@ -21,5 +21,9 @@ test-results/
 *.log
 .DS_Store
 uploads/
-storage/
+/storage/
 email-previews/
+
+# Frappe HR extracts (employee PII)
+apps/api/data/frappe/
+apps/api/.script-build/

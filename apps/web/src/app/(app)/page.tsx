@@ -24,7 +24,7 @@ const STEPS: { label: string; hint: string; href: string; done: (s: SetupSummary
   { label: "Define departments", hint: "Each centre has its own. Copy one hospital's list to the others.", href: "/organization/departments", done: (s) => s.departments > 0 },
   { label: "Define posts", hint: "Job titles within each department.", href: "/organization/designations", done: (s) => s.designations > 0 },
   { label: "Invite your HR team", hint: "Create accounts and give each person access to the right centres.", href: "/admin/users", done: (s) => s.users > 1 },
-  { label: "Add your employees", hint: "Employee codes are generated automatically (ONC-001, ONC-002 …).", href: "/employees", done: (s) => s.employees > 0 },
+  { label: "Add your employees", hint: "Employee codes are generated automatically (ONC001, ONC002 …).", href: "/employees", done: (s) => s.employees > 0 },
 ];
 
 export default function DashboardPage() {

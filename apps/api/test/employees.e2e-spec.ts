@@ -58,12 +58,12 @@ async function userWith(roleKey: string, scope: { scopeType: "ORGANIZATION" | "C
 }
 
 describe("creating employees", () => {
-  it("generates ONC-001, ONC-002 ... and stores the joining terms as the first employment", async () => {
+  it("generates ONC001, ONC002 ... and stores the joining terms as the first employment", async () => {
     const a = await create(admin);
     const b = await create(admin);
     expect(a.status).toBe(201);
-    expect(a.body.employeeCode).toBe("ONC-001");
-    expect(b.body.employeeCode).toBe("ONC-002");
+    expect(a.body.employeeCode).toBe("ONC001");
+    expect(b.body.employeeCode).toBe("ONC002");
     expect(a.body.employment).toMatchObject({ effectiveFrom: "2025-06-01", effectiveTo: null, employmentType: "FULL_TIME", centre: { id: s.c1.id } });
     expect(a.body.mobile).toBe("9876543210");
     expect(a.body.missingForPayroll).toEqual(["PAN", "Aadhaar", "Bank account"]);
@@ -83,7 +83,7 @@ describe("creating employees", () => {
     await ctx.db.organization.update({ where: { id: ctx.orgId }, data: { employeeCodePrefix: "HO-", employeeCodePadding: 4 } });
     const r = await create(admin);
     expect(r.body.employeeCode).toMatch(/^HO-\d{4}$/);
-    await ctx.db.organization.update({ where: { id: ctx.orgId }, data: { employeeCodePrefix: "ONC-", employeeCodePadding: 3 } });
+    await ctx.db.organization.update({ where: { id: ctx.orgId }, data: { employeeCodePrefix: "ONC", employeeCodePadding: 3 } });
   });
 
   it("rejects missing mandatory details, bad dates and under-age employees", async () => {

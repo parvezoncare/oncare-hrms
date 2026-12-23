@@ -46,7 +46,7 @@ test("importing saves the valid rows with the next employee codes and skips the 
   await page.getByLabel("Search employees").fill("Kavya");
   const row = page.getByRole("row", { name: /Kavya Rao/ });
   await expect(row).toContainText("Staff Nurse");
-  await expect(row).toContainText("ONC-");
+  await expect(row).toContainText("ONC");
   await expect(page.getByText("Broken Row")).toHaveCount(0);
 });
 

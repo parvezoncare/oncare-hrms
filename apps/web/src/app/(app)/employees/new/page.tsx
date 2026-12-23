@@ -36,7 +36,7 @@ export default function NewEmployeePage() {
   }
   return (
     <form noValidate onSubmit={form.handleSubmit((v) => create.mutate(v))} className="mx-auto max-w-3xl">
-      <PageHeader title="Add employee" description="The employee code (ONC-001, ONC-002 …) is generated automatically when you save." />
+      <PageHeader title="Add employee" description="The employee code (ONC001, ONC002 …) is generated automatically when you save." />
       <EmployeeFormSections form={form} mode="create" canSensitive={can("employee:read_sensitive")} />
       <div className="sticky bottom-0 -mx-4 mt-6 flex justify-end gap-2 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
         <Button asChild variant="secondary">

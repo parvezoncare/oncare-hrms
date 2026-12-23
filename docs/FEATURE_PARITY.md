@@ -12,7 +12,7 @@ Status: **Done** = built and tested. **Next** = next phase. **Planned** = later.
 |---|---|
 | Geolocation attendance with time (confirmed) | Employees check in/out from the phone; the server records the time and checks the location against the centre's geofence. Client-supplied time or GPS is never trusted |
 | Manual attendance too (confirmed) | HR and managers can mark or correct attendance by hand (for staff without phones, device failures, off-site duty). Every manual entry needs a reason, shows who entered it, and is audited |
-| Employee code ONC-001 (confirmed, provisional) | Prefix, padding and counter are settings. Done |
+| Employee code ONC001 (confirmed, provisional) | Prefix, padding and counter are settings. Done |
 | Mandatory employee details (confirmed) | First name, last name, gender, date of birth (18+), mobile, joining date, centre, department, post, employment type. PAN, Aadhaar and bank details are required before payroll, not before hiring. Done |
 | Email via Nodemailer (confirmed) | Invitations and password resets. Done. Notifications for approvals, payslips etc. arrive with their modules |
 | Build for Super Admin first (confirmed) | Super Admin and HR screens first; what each individual employee, manager and finance user sees is designed afterwards |
@@ -22,7 +22,7 @@ Status: **Done** = built and tested. **Next** = next phase. **Planned** = later.
 | Capability | Darwinbox | Kredily | Frappe HR | PeopleOS |
 |---|---|---|---|---|
 | Employee master with history | yes | yes | yes | **Done**: profile, employment history, transfers, archive |
-| Auto employee code | yes | yes | yes | **Done** (ONC-001) |
+| Auto employee code | yes | yes | yes | **Done** (ONC001) |
 | Centre / department / post structure | yes | location, dept | company, branch, dept | **Done**, departments per centre, posts per department |
 | Org chart | yes | yes | yes | Built |
 | Custom fields and forms | yes | limited | yes (no code) | Fields built (text, number, date, dropdown, yes/no; required and restricted); custom forms and sections beyond that Planned |

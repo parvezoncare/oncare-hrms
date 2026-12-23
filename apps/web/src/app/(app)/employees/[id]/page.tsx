@@ -1,17 +1,18 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm, type FieldValues, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowLeft, ArrowRightLeft, Archive, KeyRound, Pencil, TriangleAlert, Undo2 } from "lucide-react";
+import { ArrowLeft, ArrowRightLeft, Archive, Camera, KeyRound, Pencil, TriangleAlert, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import type { CreatedUserDto, EmployeeDto } from "@peopleos/shared-types";
 import { employeeTransferSchema, employeeUpdateSchema } from "@peopleos/validation";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { ErrorState } from "@/components/common/page";
+import { EmployeeAvatar } from "@/components/employees/employee-avatar";
 import { EmployeeFormSections, applyServerErrors, editDefaults, useEmployeeForm } from "@/components/employees/employee-form";
 import { CustomFieldValues } from "@/components/employees/custom-fields";
 import { EmployeeDocuments } from "@/components/employees/employee-documents";
@@ -23,7 +24,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { Field, Input } from "@/components/ui/form-controls";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { cn, initials } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { TempPasswordDialog } from "../../admin/users/temp-password-dialog";
 
 type Tab = "overview" | "employment" | "documents" | "statutory";
@@ -48,6 +49,8 @@ export default function EmployeeProfilePage() {
   const [transferring, setTransferring] = useState(false);
   const [confirmStatus, setConfirmStatus] = useState(false);
   const [login, setLogin] = useState<CreatedUserDto | null>(null);
+  const [photoVersion, setPhotoVersion] = useState(0);
+  const photoInput = useRef<HTMLInputElement>(null);
 
   const q = useQuery({ queryKey: ["employee", id], queryFn: () => api.employees.get(id) });
   const history = useQuery({ queryKey: ["employee", id, "history"], queryFn: () => api.employees.history(id), enabled: tab === "employment" });
@@ -67,6 +70,19 @@ export default function EmployeeProfilePage() {
       setConfirmStatus(false);
       toast.error(errorMessage(e));
     },
+  });
+  const uploadPhoto = useMutation({
+    mutationFn: (file: File) => {
+      const form = new FormData();
+      form.append("file", file);
+      return api.employees.setPhoto(id, form);
+    },
+    onSuccess: () => {
+      toast.success("Photo saved");
+      setPhotoVersion((v) => v + 1);
+      refresh();
+    },
+    onError: (e) => toast.error(errorMessage(e)),
   });
   const makeLogin = useMutation({
     mutationFn: () => api.employees.createLogin(id, true),
@@ -106,7 +122,7 @@ export default function EmployeeProfilePage() {
 
       <Card>
         <CardContent className="flex flex-col gap-4 py-5 sm:flex-row sm:items-center">
-          <span className="flex size-16 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#7126D9] to-[#4A2CC4] text-xl font-semibold text-white">{initials(fullName(e))}</span>
+          <EmployeeAvatar key={String(e.hasPhoto) + photoVersion} id={id} name={fullName(e)} hasPhoto={e.hasPhoto} version={photoVersion} className="size-16 text-xl" />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-xl font-semibold tracking-tight">{fullName(e)}</h1>
@@ -127,6 +143,21 @@ export default function EmployeeProfilePage() {
                 <Button variant="secondary" onClick={() => setTransferring(true)}>
                   <ArrowRightLeft /> Transfer
                 </Button>
+                <Button variant="secondary" loading={uploadPhoto.isPending} onClick={() => photoInput.current?.click()}>
+                  <Camera /> Photo
+                </Button>
+                <input
+                  ref={photoInput}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  aria-label="Upload a profile photo"
+                  onChange={(ev) => {
+                    const file = ev.target.files?.[0];
+                    ev.target.value = "";
+                    if (file) uploadPhoto.mutate(file);
+                  }}
+                />
               </>
             )}
             {!e.hasLogin && !archived && e.permissions.update && can("user:manage") && can("role:manage") && (
@@ -142,6 +173,15 @@ export default function EmployeeProfilePage() {
           </div>
         </CardContent>
       </Card>
+
+      {e.missingProfile.length > 0 && !archived && (
+        <p className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning-soft px-4 py-3 text-[13px] text-warning" role="status">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <span>
+            This profile is incomplete: <strong>{e.missingProfile.join(", ")}</strong> {e.missingProfile.length === 1 ? "is" : "are"} missing. Edit the employee, or import the old system&apos;s export again (same employee code) to fill it in.
+          </span>
+        </p>
+      )}
 
       {e.missingForPayroll.length > 0 && !archived && (
         <p className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning-soft px-4 py-3 text-[13px] text-warning" role="status">

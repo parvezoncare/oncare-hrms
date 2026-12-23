@@ -72,7 +72,7 @@ export class LeaveService {
     const org = await this.db.organization.findByIdOrThrow(employee.organizationId, tx);
     if (year < leaveYearOf(istDateKey(org.createdAt), startMonth)) return;
     const range = leaveYearRange(year, startMonth);
-    const joined = istDateKey(employee.dateOfJoining);
+    const joined = employee.dateOfJoining ? istDateKey(employee.dateOfJoining) : "1970-01-01"; // unknown until HR enters it: treated as long-standing
     if (joined > range.to || asOf < range.from) return;
 
     if (type.carryForwardMax > 0 && joined < range.from) {
@@ -173,7 +173,7 @@ export class LeaveService {
     const today = istDateKey(new Date());
     if (input.fromDate < addDays(today, -BACKDATE_DAYS)) throw AppError.badRequest("TOO_OLD", `Leave can be applied for at most ${BACKDATE_DAYS} days back. Ask HR to mark attendance instead.`);
     if (input.toDate > addDays(today, AHEAD_DAYS)) throw AppError.badRequest("TOO_FAR", "That date is too far ahead.");
-    if (input.fromDate < istDateKey(employee.dateOfJoining)) throw AppError.badRequest("BEFORE_JOINING", "That date is before you joined.");
+    if (input.fromDate < (employee.dateOfJoining ? istDateKey(employee.dateOfJoining) : "1970-01-01")) throw AppError.badRequest("BEFORE_JOINING", "That date is before you joined.");
     const startMonth = await this.startMonth(auth.organizationId);
     const year = leaveYearOf(input.fromDate, startMonth);
     if (year !== leaveYearOf(input.toDate, startMonth)) throw AppError.badRequest("SPANS_LEAVE_YEARS", "These dates cross into the next leave year. Apply for each year separately.");

@@ -26,7 +26,7 @@ export interface OrganizationRow extends Stamped {
   /** Month (1-12) in which the financial year starts. India: 4 (April). */
   fiscalYearStartMonth: number;
   brandColor: string;
-  /** Employee code settings: prefix + zero-padded counter, e.g. ONC-001. */
+  /** Employee code settings: prefix + zero-padded counter, e.g. ONC001. */
   employeeCodePrefix: string;
   employeeCodePadding: number;
   /** Counter handed to the next employee; incremented atomically when one is created. */
@@ -199,12 +199,13 @@ export interface EmployeeRow extends Stamped {
   employeeCode: string;
   firstName: string;
   lastName: string;
-  gender: Gender;
-  dateOfBirth: Date;
+  /** Null until HR completes the profile of a person imported from the old system. */
+  gender: Gender | null;
+  dateOfBirth: Date | null;
   maritalStatus: MaritalStatus | null;
   bloodGroup: string | null;
   nationality: string;
-  mobile: string;
+  mobile: string | null;
   alternateMobile: string | null;
   workEmail: string | null;
   personalEmail: string | null;
@@ -218,7 +219,10 @@ export interface EmployeeRow extends Stamped {
   shiftId: string | null;
   /** Values of the organization's custom fields, by field key. */
   customFields: Record<string, string | number | boolean | null>;
-  dateOfJoining: Date;
+  dateOfJoining: Date | null;
+  /** Profile photo kept in StorageService; null when there is none. */
+  photoKey: string | null;
+  photoMime: string | null;
   probationEndDate: Date | null;
   confirmationDate: Date | null;
   panEnc: string | null;

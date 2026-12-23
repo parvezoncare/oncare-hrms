@@ -54,7 +54,7 @@ test("an empty directory invites the first hire; mandatory details are enforced"
   await expect(page.getByText("Enter a valid 10-digit mobile number")).toBeVisible();
 });
 
-test("hire the first employee: code ONC-001 is generated and payroll gaps are flagged", async ({ page }) => {
+test("hire the first employee: code ONC001 is generated and payroll gaps are flagged", async ({ page }) => {
   await openAsAdmin(page, "/employees/new");
   await page.getByLabel("First name").fill("Asha");
   await page.getByLabel("Last name").fill("Verma");
@@ -67,12 +67,12 @@ test("hire the first employee: code ONC-001 is generated and payroll gaps are fl
 
   await page.waitForURL(/\/employees\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { name: "Asha Verma" })).toBeVisible();
-  await expect(page.getByText("ONC-001", { exact: true })).toBeVisible();
+  await expect(page.getByText("ONC001", { exact: true })).toBeVisible();
   await expect(page.getByText("Staff Nurse, Nursing · Bengaluru")).toBeVisible();
   await expect(page.locator("p[role=status]")).toContainText("PAN, Aadhaar, Bank account");
 });
 
-test("a second hire at the head office reports to the first; the next code is ONC-002", async ({ page }) => {
+test("a second hire at the head office reports to the first; the next code is ONC002", async ({ page }) => {
   await openAsAdmin(page, "/employees/new");
   await page.getByLabel("First name").fill("Ravi");
   await page.getByLabel("Last name").fill("Kumar");
@@ -87,16 +87,16 @@ test("a second hire at the head office reports to the first; the next code is ON
   await page.getByRole("button", { name: "Add employee" }).click();
 
   await page.waitForURL(/\/employees\/[0-9a-f-]{36}$/);
-  await expect(page.getByText("ONC-002", { exact: true })).toBeVisible();
+  await expect(page.getByText("ONC002", { exact: true })).toBeVisible();
   await page.getByRole("tab", { name: "Employment" }).click();
-  await expect(page.getByRole("link", { name: /Asha Verma \(ONC-001\)/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Asha Verma \(ONC001\)/ })).toBeVisible();
 });
 
 test("directory: search by code and filter by centre", async ({ page }) => {
   await openAsAdmin(page, "/employees");
   await expect(page.getByRole("row", { name: /Asha Verma/ })).toBeVisible();
   await expect(page.getByRole("row", { name: /Ravi Kumar/ })).toBeVisible();
-  await page.getByLabel("Search employees").fill("ONC-002");
+  await page.getByLabel("Search employees").fill("ONC002");
   await expect(page.getByRole("row", { name: /Asha Verma/ })).toHaveCount(0);
   await expect(page.getByRole("row", { name: /Ravi Kumar/ })).toBeVisible();
   await page.getByLabel("Search employees").fill("");

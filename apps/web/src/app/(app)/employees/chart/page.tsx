@@ -6,12 +6,13 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Network } from "lucide-react";
 import type { OrgChartItemDto } from "@peopleos/shared-types";
 import { EmptyState, ErrorState, PageHeader } from "@/components/common/page";
+import { EmployeeAvatar } from "@/components/employees/employee-avatar";
 import { Button } from "@/components/ui/button";
 import { Card, Skeleton } from "@/components/ui/card";
 import { Select } from "@/components/ui/form-controls";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { cn, initials } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
 interface TreeNode extends OrgChartItemDto {
   children: TreeNode[];
@@ -58,7 +59,7 @@ function Branch({ node, depth, open, toggle }: { node: TreeNode; depth: number; 
         ) : (
           <span className="size-6 shrink-0" aria-hidden />
         )}
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary-soft text-xs font-semibold text-primary">{initials(node.name)}</span>
+        <EmployeeAvatar id={node.id} name={node.name} hasPhoto={node.hasPhoto} className="size-8" />
         <div className="min-w-0 flex-1">
           <Link href={`/employees/${node.id}`} className="truncate text-[13px] font-medium hover:text-primary hover:underline">
             {node.name}

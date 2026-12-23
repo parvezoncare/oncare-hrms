@@ -41,6 +41,9 @@ async function main() {
       if (r.status === "ERROR") {
         // eslint-disable-next-line no-console
         console.log(`line ${r.line} ${r.name}: ${r.errors.map((e) => `${e.column ? `${e.column}: ` : ""}${e.message}`).join("; ")}`);
+      } else if (r.warnings.length) {
+        // eslint-disable-next-line no-console
+        console.log(`line ${r.line} ${r.name} (${r.status.toLowerCase()}): ${r.warnings.join("; ")}`);
       }
     }
     if (result.unknownColumns.length) {
@@ -50,8 +53,8 @@ async function main() {
     // eslint-disable-next-line no-console
     console.log(
       apply
-        ? `Imported ${result.imported} of ${result.total} rows as ${email}; ${result.failed} skipped.`
-        : `Check only (nothing saved): ${result.valid} of ${result.total} rows are valid, ${result.failed} have problems. Add --apply to save.`,
+        ? `As ${email}: ${result.imported} added, ${result.updated} completed, ${result.unchanged} unchanged, ${result.skipped} skipped on purpose, ${result.failed} failed (of ${result.total} rows).`
+        : `Check only (nothing saved): ${result.valid} of ${result.total} rows are valid, ${result.skipped} would be skipped, ${result.failed} have problems. Add --apply to save.`,
     );
   } finally {
     await app.close();

@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "outDir": "./.script-build", "incremental": false, "types": ["node"] },
+  "include": ["src", "scripts"],
+  "exclude": ["**/*.spec.ts", "test"]
+}

@@ -18,10 +18,13 @@ export interface EmployeeListItemDto {
   firstName: string;
   lastName: string;
   status: string;
-  mobile: string;
+  mobile: string | null;
   workEmail: string | null;
-  dateOfJoining: string;
+  dateOfJoining: string | null;
   hasLogin: boolean;
+  hasPhoto: boolean;
+  /** Profile details still missing (gender, date of birth, mobile, joining date). Empty when complete. */
+  missingProfile: string[];
   employment: EmploymentDto | null;
 }
 
@@ -43,12 +46,12 @@ export interface EmployeeDto {
   employeeCode: string;
   firstName: string;
   lastName: string;
-  gender: string;
-  dateOfBirth: string;
+  gender: string | null;
+  dateOfBirth: string | null;
   maritalStatus: string | null;
   bloodGroup: string | null;
   nationality: string;
-  mobile: string;
+  mobile: string | null;
   alternateMobile: string | null;
   workEmail: string | null;
   personalEmail: string | null;
@@ -58,12 +61,15 @@ export interface EmployeeDto {
   emergencyContactRelation: string | null;
   emergencyContactPhone: string | null;
   status: string;
-  dateOfJoining: string;
+  dateOfJoining: string | null;
   probationEndDate: string | null;
   confirmationDate: string | null;
   hasLogin: boolean;
+  hasPhoto: boolean;
   createdAt: string;
   missingForPayroll: string[];
+  /** Profile details still missing (gender, date of birth, mobile, joining date). Empty when complete. */
+  missingProfile: string[];
   /** Values of the organization's custom fields, by field key. */
   customFields: Record<string, string | number | boolean | null>;
   sensitive: EmployeeSensitiveDto;
@@ -82,8 +88,12 @@ export interface ImportRowDto {
   line: number;
   employeeCode: string | null;
   name: string;
-  status: "VALID" | "ERROR" | "IMPORTED";
+  /** Add a new person, complete an existing one (same employee code), or leave the row out on purpose. */
+  action: "CREATE" | "UPDATE" | "SKIP";
+  status: "VALID" | "ERROR" | "IMPORTED" | "UPDATED" | "UNCHANGED" | "SKIPPED";
   errors: { column: string; message: string }[];
+  /** Things ignored or changed on the way in (a skipped manager, for example). The row still saved. */
+  warnings: string[];
   employeeId?: string;
 }
 export interface ImportResultDto {
@@ -91,6 +101,9 @@ export interface ImportResultDto {
   total: number;
   valid: number;
   imported: number;
+  updated: number;
+  unchanged: number;
+  skipped: number;
   failed: number;
   unknownColumns: string[];
   rows: ImportRowDto[];
@@ -109,6 +122,7 @@ export interface OrgChartItemDto {
   department: string | null;
   centre: string | null;
   managerId: string | null;
+  hasPhoto: boolean;
 }
 export interface OrgChartDto {
   /** True when more people exist than the chart returns. */

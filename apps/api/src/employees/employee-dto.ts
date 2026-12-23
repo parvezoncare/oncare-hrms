@@ -5,12 +5,12 @@ type Row = {
   employeeCode: string;
   firstName: string;
   lastName: string;
-  gender: string;
-  dateOfBirth: Date;
+  gender: string | null;
+  dateOfBirth: Date | null;
   maritalStatus: string | null;
   bloodGroup: string | null;
   nationality: string;
-  mobile: string;
+  mobile: string | null;
   alternateMobile: string | null;
   workEmail: string | null;
   personalEmail: string | null;
@@ -20,7 +20,8 @@ type Row = {
   emergencyContactRelation: string | null;
   emergencyContactPhone: string | null;
   status: string;
-  dateOfJoining: Date;
+  dateOfJoining: Date | null;
+  photoKey?: string | null;
   probationEndDate: Date | null;
   confirmationDate: Date | null;
   panEnc: string | null;
@@ -37,6 +38,11 @@ type Row = {
   createdAt: Date;
   user?: { id: string; status: string } | null;
 };
+
+/** The profile details a person imported from the old system may still lack. */
+export function missingProfileOf(row: { gender: string | null; dateOfBirth: Date | null; mobile: string | null; dateOfJoining: Date | null }): string[] {
+  return [!row.gender && "Gender", !row.dateOfBirth && "Date of birth", !row.mobile && "Mobile", !row.dateOfJoining && "Date of joining"].filter(Boolean) as string[];
+}
 
 export const isoDate = (d: Date | null | undefined): string | null => (d ? d.toISOString().slice(0, 10) : null);
 
@@ -64,7 +70,7 @@ export function toEmployeeDto(row: Row, enc: FieldEncryption, reveal: boolean) {
     firstName: row.firstName,
     lastName: row.lastName,
     gender: row.gender,
-    dateOfBirth: isoDate(row.dateOfBirth)!,
+    dateOfBirth: isoDate(row.dateOfBirth),
     maritalStatus: row.maritalStatus,
     bloodGroup: row.bloodGroup,
     nationality: row.nationality,
@@ -78,10 +84,12 @@ export function toEmployeeDto(row: Row, enc: FieldEncryption, reveal: boolean) {
     emergencyContactRelation: row.emergencyContactRelation,
     emergencyContactPhone: row.emergencyContactPhone,
     status: row.status,
-    dateOfJoining: isoDate(row.dateOfJoining)!,
+    dateOfJoining: isoDate(row.dateOfJoining),
     probationEndDate: isoDate(row.probationEndDate),
     confirmationDate: isoDate(row.confirmationDate),
     hasLogin: !!row.user,
+    hasPhoto: !!row.photoKey,
+    missingProfile: missingProfileOf(row),
     createdAt: row.createdAt.toISOString(),
     missingForPayroll,
     sensitive: {
