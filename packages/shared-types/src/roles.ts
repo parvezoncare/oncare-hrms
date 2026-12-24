@@ -92,6 +92,9 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
       "performance:participate",
       "performance:review",
       "performance:manage",
+      "recruitment:read",
+      "recruitment:manage",
+      "recruitment:interview",
       "holiday:read",
       "holiday:manage",
       "user:read",
@@ -105,7 +108,7 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
     description: "Day-to-day HR operations for the assigned scope.",
     defaultScope: "CENTRE",
     // User-account administration is organization-wide, so it is not part of a centre-scoped role.
-    permissions: [...ORG_READ, "employee:read", "employee:create", "employee:update", "attendance:punch", "attendance:read", "attendance:manage", "attendance:approve", "shift:manage", "document:read", "document:upload", "document:verify", "leave:apply", "leave:read", "leave:approve", "expense:claim", "payroll:view", "performance:participate", "performance:review", "holiday:read"],
+    permissions: [...ORG_READ, "employee:read", "employee:create", "employee:update", "attendance:punch", "attendance:read", "attendance:manage", "attendance:approve", "shift:manage", "document:read", "document:upload", "document:verify", "leave:apply", "leave:read", "leave:approve", "expense:claim", "payroll:view", "performance:participate", "performance:review", "recruitment:read", "recruitment:interview", "holiday:read"],
   },
   {
     key: "FINANCE_ADMIN",
@@ -119,14 +122,14 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
     name: "Centre Manager",
     description: "Manages people operations for a single centre.",
     defaultScope: "CENTRE",
-    permissions: [...ORG_READ, "employee:read", "attendance:punch", "attendance:read", "attendance:manage", "attendance:approve", "shift:manage", "document:read", "leave:apply", "leave:read", "leave:approve", "expense:claim", "expense:approve", "payroll:view", "performance:participate", "performance:review", "holiday:read"],
+    permissions: [...ORG_READ, "employee:read", "attendance:punch", "attendance:read", "attendance:manage", "attendance:approve", "shift:manage", "document:read", "leave:apply", "leave:read", "leave:approve", "expense:claim", "expense:approve", "payroll:view", "performance:participate", "performance:review", "recruitment:interview", "holiday:read"],
   },
   {
     key: "REPORTING_MANAGER",
     name: "Reporting Manager",
     description: "Views and approves requests for their reporting team.",
     defaultScope: "TEAM",
-    permissions: ["employee:read", "attendance:read", "attendance:approve", "leave:read", "leave:approve", "expense:approve", "payroll:view", "performance:participate", "performance:review", "holiday:read"],
+    permissions: ["employee:read", "attendance:read", "attendance:approve", "leave:read", "leave:approve", "expense:approve", "payroll:view", "performance:participate", "performance:review", "recruitment:interview", "holiday:read"],
   },
   {
     key: "EMPLOYEE",
@@ -140,7 +143,7 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
     name: "Recruiter",
     description: "Manages job openings and candidates.",
     defaultScope: "ORGANIZATION",
-    permissions: [...ORG_READ, "holiday:read"],
+    permissions: [...ORG_READ, "recruitment:read", "recruitment:manage", "holiday:read"],
   },
   {
     key: "AUDITOR",

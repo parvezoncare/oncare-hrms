@@ -765,3 +765,66 @@ export interface PerformanceGoalRow {
   createdAt: Date;
   updatedAt: Date;
 }
+export type ApplicationStage = "APPLIED" | "SCREENING" | "INTERVIEW" | "OFFER" | "HIRED" | "REJECTED" | "WITHDRAWN";
+export interface JobOpeningRow {
+  id: string;
+  organizationId: string;
+  title: string;
+  centreId: string | null;
+  departmentId: string | null;
+  designationId: string | null;
+  employmentType: EmploymentType;
+  openings: number;
+  description: string | null;
+  requirements: string | null;
+  hiringManagerId: string | null;
+  status: "OPEN" | "ON_HOLD" | "CLOSED";
+  closedAt: Date | null;
+  createdById: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface JobApplicationRow {
+  id: string;
+  organizationId: string;
+  jobId: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  mobile: string | null;
+  source: "REFERRAL" | "JOB_PORTAL" | "WEBSITE" | "WALK_IN" | "CAMPUS" | "AGENCY" | "OTHER";
+  currentCompany: string | null;
+  experienceYears: number | null;
+  currentCtcPaise: number | null;
+  expectedCtcPaise: number | null;
+  resumeKey: string | null;
+  resumeMime: string | null;
+  resumeName: string | null;
+  stage: ApplicationStage;
+  stageHistory: { stage: ApplicationStage; at: Date; byName: string; note: string | null }[];
+  rejectionReason: string | null;
+  offerCtcPaise: number | null;
+  offerJoiningDate: string | null;
+  offerExtendedAt: Date | null;
+  offerResponse: "PENDING" | "ACCEPTED" | null;
+  hiredEmployeeId: string | null;
+  createdById: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface InterviewRow {
+  id: string;
+  organizationId: string;
+  applicationId: string;
+  round: string;
+  mode: "IN_PERSON" | "VIDEO" | "PHONE";
+  scheduledAt: Date;
+  durationMinutes: number;
+  location: string | null;
+  interviewerIds: string[];
+  status: "SCHEDULED" | "COMPLETED" | "CANCELLED";
+  feedback: { interviewerId: string; rating: number; recommendation: "HIRE" | "MAYBE" | "NO_HIRE"; comment: string; submittedAt: Date }[];
+  createdById: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}

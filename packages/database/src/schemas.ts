@@ -887,3 +887,91 @@ export const performanceGoalSchema = new Schema(
   stamped,
 );
 performanceGoalSchema.index({ reviewId: 1, createdAt: 1 });
+// ------------------------------------------------------------------ recruitment
+export const APPLICATION_STAGE = ["APPLIED", "SCREENING", "INTERVIEW", "OFFER", "HIRED", "REJECTED", "WITHDRAWN"] as const;
+
+export const jobOpeningSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    title: str(),
+    centreId: ref(false),
+    departmentId: ref(false),
+    designationId: ref(false),
+    employmentType: { ...oneOf(EMPLOYMENT_TYPE), default: "FULL_TIME" },
+    /** How many people this opening is for. */
+    openings: { type: Number, default: 1 },
+    description: nullable(String),
+    requirements: nullable(String),
+    hiringManagerId: ref(false),
+    status: { ...oneOf(["OPEN", "ON_HOLD", "CLOSED"]), default: "OPEN" },
+    closedAt: nullable(Date),
+    createdById: ref(false),
+  },
+  stamped,
+);
+jobOpeningSchema.index({ organizationId: 1, status: 1, createdAt: -1 });
+
+const stageEntry = { stage: oneOf(APPLICATION_STAGE), at: { type: Date, required: true }, byName: str(), note: nullable(String) };
+
+export const jobApplicationSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    jobId: ref(),
+    firstName: str(),
+    lastName: str(),
+    /** Stored lower-case; one application per person per opening. */
+    email: str(),
+    mobile: nullable(String),
+    source: { ...oneOf(["REFERRAL", "JOB_PORTAL", "WEBSITE", "WALK_IN", "CAMPUS", "AGENCY", "OTHER"]), default: "OTHER" },
+    currentCompany: nullable(String),
+    experienceYears: nullable(Number),
+    currentCtcPaise: nullable(Number),
+    expectedCtcPaise: nullable(Number),
+    resumeKey: nullable(String),
+    resumeMime: nullable(String),
+    resumeName: nullable(String),
+    stage: { ...oneOf(APPLICATION_STAGE), default: "APPLIED" },
+    stageHistory: { type: [new Schema(stageEntry, { _id: false })], default: [] },
+    rejectionReason: nullable(String),
+    offerCtcPaise: nullable(Number),
+    offerJoiningDate: nullable(String),
+    offerExtendedAt: nullable(Date),
+    offerResponse: { ...oneOf(["PENDING", "ACCEPTED"]), default: null },
+    hiredEmployeeId: ref(false),
+    createdById: ref(false),
+  },
+  stamped,
+);
+jobApplicationSchema.index({ jobId: 1, email: 1 }, { unique: true });
+jobApplicationSchema.index({ jobId: 1, stage: 1, createdAt: -1 });
+jobApplicationSchema.index({ organizationId: 1, email: 1 });
+
+const feedbackEntry = {
+  interviewerId: ref(),
+  rating: { type: Number, required: true },
+  recommendation: oneOf(["HIRE", "MAYBE", "NO_HIRE"]),
+  comment: str(),
+  submittedAt: { type: Date, required: true },
+};
+
+export const interviewSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    applicationId: ref(),
+    round: str(),
+    mode: { ...oneOf(["IN_PERSON", "VIDEO", "PHONE"]), default: "IN_PERSON" },
+    scheduledAt: { type: Date, required: true },
+    durationMinutes: { type: Number, default: 45 },
+    location: nullable(String),
+    interviewerIds: { type: [String], default: [] },
+    status: { ...oneOf(["SCHEDULED", "COMPLETED", "CANCELLED"]), default: "SCHEDULED" },
+    feedback: { type: [new Schema(feedbackEntry, { _id: false })], default: [] },
+    createdById: ref(false),
+  },
+  stamped,
+);
+interviewSchema.index({ applicationId: 1, scheduledAt: 1 });
+interviewSchema.index({ interviewerIds: 1, scheduledAt: -1 });

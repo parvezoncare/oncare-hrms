@@ -234,3 +234,23 @@ Permissions: `performance:participate` (everyone: own goals and self review), `p
 | POST | `/performance/reviews/:id/self` | `{ goals: [{ id, selfRating 1-5, selfComment? }], comment? }`. Only the employee. Goals must total exactly 100% and every goal must be rated. Moves the review to MANAGER_PENDING and tells the manager |
 | POST | `/performance/reviews/:id/manager` | `{ goals: [{ id, managerRating 1-5, managerComment? }], rating 1-5, comment }`. The reporting manager or HR, never for oneself. Completes the review; `finalRating` is the goal ratings counted by weight |
 | POST | `/performance/reviews/:id/reopen` | manage. Sends a COMPLETED review back to MANAGER_PENDING (cycle still ACTIVE) |
+## Recruitment
+Permissions: `recruitment:read` (see openings and candidates), `recruitment:manage` (Recruiter and HR Admin: everything below), `recruitment:interview` (managers and HR: see the interviews they are asked to take). An interviewer needs no other permission to see the candidate they interview.
+| Method | Path | Notes |
+|---|---|---|
+| GET/POST | `/recruitment/jobs` | read / manage. Openings with `counts { total, active, hired }` (`?status&search&page`). Create: `{ title, openings, centreId?, departmentId?, designationId?, employmentType, hiringManagerId?, description?, requirements? }` |
+| PUT | `/recruitment/jobs/:id`; PATCH `/recruitment/jobs/:id/status` `{ status: OPEN or ON_HOLD or CLOSED }` | manage |
+| GET | `/recruitment/jobs/:id/pipeline` | read. The opening and every candidate with stage, interview count and average feedback rating |
+| POST | `/recruitment/jobs/:id/candidates` | manage. Multipart: `firstName, lastName, email, mobile?, source, currentCompany?, experienceYears?, currentCtc?, expectedCtc?` and an optional file `resume` (PDF or .docx up to 5 MB, checked by content). One candidate per email per opening (409 `ALREADY_APPLIED`); a closed opening takes none (409 `JOB_CLOSED`) |
+| GET | `/recruitment/candidates?search&stage&jobId` | read. Search across openings |
+| GET | `/recruitment/candidates/:id`; `/resume` | Recruiters, or an interviewer of this candidate. Interviewers get no pay, stage history or offer, and only their own interview rounds. The resume is always a download |
+| POST | `/recruitment/candidates/:id/move` `{ stage: APPLIED or SCREENING or INTERVIEW or REJECTED or WITHDRAWN, note? }` | manage. Rejecting needs a reason. A rejected or withdrawn candidate can be moved back. Moving away from OFFER cancels the offer. A hired candidate cannot move |
+| POST | `/recruitment/candidates/:id/offer` `{ ctc, joiningDate }` | manage. Only from INTERVIEW (or to change an open offer). Stage becomes OFFER |
+| POST | `/recruitment/candidates/:id/offer-response` `{ accepted, note? }` | manage. Accepted keeps them at OFFER, ready to hire. Declined sets WITHDRAWN |
+| POST | `/recruitment/candidates/:id/hire` `{ dateOfJoining, centreId, departmentId, designationId, employmentType, reportingManagerId? }` | manage and employee:create. Only after an accepted offer. Creates the employee (name, mobile and personal email from the candidate; the rest completed later) and sets HIRED |
+| POST | `/recruitment/candidates/:id/interviews` `{ round, mode, scheduledAt, durationMinutes, location?, interviewerIds[] }` | manage. Moves an applied or screening candidate to INTERVIEW and notifies the interviewers |
+| POST | `/recruitment/interviews/:id/cancel` | manage. Scheduled only |
+| POST | `/recruitment/interviews/:id/feedback` `{ rating 1-5, recommendation: HIRE or MAYBE or NO_HIRE, comment }` | An interviewer of that round, once. The interview becomes COMPLETED when every interviewer has given feedback |
+| GET | `/recruitment/interviews/me` | The caller's interviews with the candidate and job |
+| GET | `/recruitment/people?search` | manage. Active employees to choose as interviewers or hiring manager |
+Colleagues' feedback on a round is returned to an interviewer only after they have given their own; recruiters see all of it.

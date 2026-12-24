@@ -64,6 +64,11 @@ export const PERMISSION_CATALOG = {
     "performance:review": "Review the people who report to you",
     "performance:manage": "Run review cycles, see every review and release results",
   },
+  recruitment: {
+    "recruitment:read": "View job openings and candidates",
+    "recruitment:manage": "Create job openings, add candidates, move them through hiring, make offers and hire",
+    "recruitment:interview": "See the interviews you are asked to take and give feedback",
+  },
   document: {
     "document:read": "View employee documents",
     "document:upload": "Upload documents for yourself, or for people you manage",

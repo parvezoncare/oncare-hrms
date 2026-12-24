@@ -14,6 +14,7 @@ import { EmailModule } from "./email/email.module";
 import { ExpensesModule } from "./expenses/expenses.module";
 import { PayrollModule } from "./payroll/payroll.module";
 import { PerformanceModule } from "./performance/performance.module";
+import { RecruitmentModule } from "./recruitment/recruitment.module";
 import { EmployeesModule } from "./employees/employees.module";
 import { ENV, loadEnv } from "./config/env";
 import { HealthController } from "./health/health.controller";
@@ -66,6 +67,7 @@ const env = loadEnv();
   ExpensesModule,
   PayrollModule,
   PerformanceModule,
+  RecruitmentModule,
     ApprovalFlowModule,
   NotificationsModule,
   ApprovalsModule,

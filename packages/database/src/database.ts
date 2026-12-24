@@ -56,6 +56,9 @@ export class Database {
   readonly performanceCycle: Repo<T.PerformanceCycleRow>;
   readonly performanceReview: Repo<T.PerformanceReviewRow>;
   readonly performanceGoal: Repo<T.PerformanceGoalRow>;
+  readonly jobOpening: Repo<T.JobOpeningRow>;
+  readonly jobApplication: Repo<T.JobApplicationRow>;
+  readonly interview: Repo<T.InterviewRow>;
 
   private readonly repos: Repo<{ id: string }>[];
 
@@ -100,9 +103,12 @@ export class Database {
     this.performanceCycle = r("PerformanceCycle", s.performanceCycleSchema);
     this.performanceReview = r("PerformanceReview", s.performanceReviewSchema);
     this.performanceGoal = r("PerformanceGoal", s.performanceGoalSchema);
+    this.jobOpening = r("JobOpening", s.jobOpeningSchema);
+    this.jobApplication = r("JobApplication", s.jobApplicationSchema);
+    this.interview = r("Interview", s.interviewSchema);
     this.repos = [
       this.organization, this.legalEntity, this.centre, this.department, this.designation, this.user, this.role,
-      this.userRoleAssignment, this.session, this.loginHistory, this.passwordResetToken, this.employee, this.employment, this.auditLog, this.attendanceEvent, this.attendanceDay, this.holiday, this.leaveType, this.leaveLedger, this.leaveRequest, this.regularization, this.shift, this.rosterEntry, this.documentType, this.employeeDocument, this.customField, this.approvalPolicy, this.notification, this.separation, this.letterTemplate, this.expenseCategory, this.expenseClaim, this.salaryStructure, this.payrollRun, this.payslip, this.performanceCycle, this.performanceReview, this.performanceGoal,
+      this.userRoleAssignment, this.session, this.loginHistory, this.passwordResetToken, this.employee, this.employment, this.auditLog, this.attendanceEvent, this.attendanceDay, this.holiday, this.leaveType, this.leaveLedger, this.leaveRequest, this.regularization, this.shift, this.rosterEntry, this.documentType, this.employeeDocument, this.customField, this.approvalPolicy, this.notification, this.separation, this.letterTemplate, this.expenseCategory, this.expenseClaim, this.salaryStructure, this.payrollRun, this.payslip, this.performanceCycle, this.performanceReview, this.performanceGoal, this.jobOpening, this.jobApplication, this.interview,
     ] as Repo<{ id: string }>[];
   }
 

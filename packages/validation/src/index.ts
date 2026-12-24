@@ -13,3 +13,4 @@ export * from "./lifecycle";
 export * from "./expense";
 export * from "./payroll";
 export * from "./performance";
+export * from "./recruitment";

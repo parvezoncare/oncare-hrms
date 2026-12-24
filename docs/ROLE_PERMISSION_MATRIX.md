@@ -64,3 +64,12 @@ HR Admin does not manage payroll because only Finance Admin and Super Admin may 
 | Reporting Manager, Centre Manager, HR Executive | yes | yes | – |
 | HR Admin, Super Admin | yes | yes | yes |
 Whether someone is a person's reviewer comes from the reporting manager on their employment when the cycle starts, not from the role. When a person has no reporting manager, HR reviews them.
+## Recruitment
+| Role | Openings and candidates | Create openings, move candidates, offer, hire | Take interviews |
+|---|---|---|---|
+| Recruiter | yes | yes (hiring also needs `employee:create`, which a Recruiter does not hold) | – |
+| HR Admin | yes | yes | yes |
+| HR Executive | read | – | yes |
+| Centre Manager, Reporting Manager | – | – | yes |
+| Employee | – | – | only when asked, through the notification link |
+Anyone named as an interviewer can open that candidate and give feedback whatever their role.

@@ -11,3 +11,4 @@ export * from "./lifecycle-dto";
 export * from "./expense-dto";
 export * from "./payroll-dto";
 export * from "./performance-dto";
+export * from "./recruitment-dto";

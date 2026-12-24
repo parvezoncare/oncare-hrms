@@ -25,6 +25,8 @@ import {
   Target,
   ClipboardCheck,
   CalendarClock,
+  UserSearch,
+  MessagesSquare,
   ScrollText,
   Settings,
   ShieldCheck,
@@ -106,6 +108,13 @@ export const NAV: NavGroup[] = [
       { label: "My reviews", href: "/performance", icon: Target, permission: "performance:participate", keywords: ["goals", "kra", "appraisal", "self review", "rating", "okr"], exact: true },
       { label: "Team reviews", href: "/performance/team", icon: ClipboardCheck, permission: "performance:review", keywords: ["rate", "appraisal", "manager review", "my team"] },
       { label: "Review cycles", href: "/performance/cycles", icon: CalendarClock, permission: "performance:manage", keywords: ["appraisal cycle", "launch", "release results", "annual review"] },
+    ],
+  },
+  {
+    label: "Recruitment",
+    items: [
+      { label: "Job openings", href: "/recruitment", icon: UserSearch, permission: "recruitment:read", keywords: ["hiring", "vacancy", "candidates", "applicants", "pipeline", "offer", "jobs"], exact: true },
+      { label: "My interviews", href: "/recruitment/interviews", icon: MessagesSquare, permission: "recruitment:interview", keywords: ["feedback", "interviewer", "candidate rating"] },
     ],
   },
   {
