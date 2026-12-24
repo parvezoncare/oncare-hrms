@@ -210,7 +210,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         Skip to content
       </a>
 
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col bg-gradient-to-b from-[#4a1a9e] via-[#35127f] to-[#220b5c] text-white lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col print:!hidden bg-gradient-to-b from-[#4a1a9e] via-[#35127f] to-[#220b5c] text-white lg:flex">
         <div className="flex h-16 items-center border-b border-white/10 px-4">
           <Logo onDark />
         </div>
@@ -228,8 +228,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         </DialogContent>
       </Dialog>
 
-      <div className="lg:pl-64">
-        <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-border bg-surface/90 px-4 backdrop-blur sm:px-6">
+      <div className="lg:pl-64 print:pl-0">
+        <header className="sticky top-0 z-20 print:hidden flex h-16 items-center gap-3 border-b border-border bg-surface/90 px-4 backdrop-blur sm:px-6">
           <button className="rounded-md p-2 text-muted hover:bg-surface-muted lg:hidden" onClick={() => setMobileOpen(true)} aria-label="Open navigation">
             <Menu className="size-5" />
           </button>

@@ -162,3 +162,21 @@ Planned modules add endpoints in later phases; this file is updated with each.
 How a request moves: when it is made it copies the steps of the flow that apply to its size (`minDays`) and that someone can carry out (a skip-level step is dropped when the person's manager has no manager). Each decision is recorded in the request's trail. Approving a step that is not the last passes the request on and tells the next approvers; rejecting at any step ends it. Leave, comp-off, encashment and attendance correction responses carry `approval: { step, steps: [{ label }], trail }`. The manager step is decided by anyone whose access covers the person (or their named leave approver), except through a role that decides a later step. The inbox (`GET /approvals?status=PENDING`) lists only what is waiting at a step the caller decides.
 
 Notifications are created when a request is made or passed on (to the people who decide that step) and when it is decided (to the person who asked). Each is also emailed when SMTP is configured.
+
+## Probation, exits and letters
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/probation?withinDays=60` | employee:read, within the caller's scope. Active people with a probation end date and no confirmation, soonest first. `daysLeft` is negative once probation is over |
+| POST | `/probation/:employeeId` `{ action: CONFIRM or EXTEND, date?, extendTo?, note? }` | employee:update. CONFIRM sets the confirmation date (today by default); EXTEND moves the end of probation later. The employee is notified |
+| GET | `/separations/me` | The caller's own exits |
+| POST | `/separations/resign` `{ lastWorkingDate, reason }` | leave:apply. Goes through the SEPARATION approval flow (decided by people who approve leave); one exit in progress per person |
+| POST | `/separations` `{ employeeId, type, lastWorkingDate, reason }` | employee:archive over the person. HR ends someone's employment (resignation, termination, retirement, end of contract, absconding). Approved straight away; the person is "serving notice". Not for yourself |
+| GET | `/separations?status` | employee:archive. Exits in the caller's scope |
+| POST | `/separations/:id/decision`; `/cancel` | decision: leave:approve, through the approval flow, never your own. Cancel: the employee while waiting, or HR (also an approved exit, which puts the person back to active) |
+| GET | `/separations/:id/summary` | Leave balances left, requests still waiting, active reports |
+| PUT | `/separations/:id/checklist/:key` `{ done, note? }` | HR ticks the exit formalities |
+| POST | `/separations/:id/complete` `{ force?, settlementNote? }` | HR closes the exit: refused while the checklist is open or before the last working day (unless `force`), and while people still report to the person. The person becomes EXITED, their post ends on the last working day, their sign-in is disabled, sessions are ended and waiting leave requests are cancelled |
+| GET | `/letters/templates` | organization:read. The five letters (OFFER, APPOINTMENT, CONFIRMATION, EXPERIENCE, RELIEVING) with their wording and the names that can be used in double braces |
+| PUT/DELETE | `/letters/templates/:key` | organization:manage. Reword a letter (unknown placeholders are refused), or go back to the standard wording |
+| GET | `/letters/employees/:id/:key` | employee:update over the person. The letter with their details filled in, as paragraphs. The web app prints it on the letterhead |

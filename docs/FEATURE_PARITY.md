@@ -26,7 +26,7 @@ Status: **Done** = built and tested. **Next** = next phase. **Planned** = later.
 | Centre / department / post structure | yes | location, dept | company, branch, dept | **Done**, departments per centre, posts per department |
 | Org chart | yes | yes | yes | Built |
 | Custom fields and forms | yes | limited | yes (no code) | Fields built (text, number, date, dropdown, yes/no; required and restricted); custom forms and sections beyond that Planned |
-| Documents, letters, e-sign | yes | partial | attachments | Documents built (types, upload, verify, expiry flags); letters and e-sign Planned |
+| Documents, letters, e-sign | yes | partial | attachments | Documents built (types, upload, verify, expiry flags); letters built (offer, appointment, confirmation, experience, relieving, with editable wording); e-sign Planned |
 | Bulk import/export | yes | yes | yes | Import built (CSV); export next |
 | Employee self-service and manager self-service | yes | yes | yes | After Super Admin screens |
 | Roles, scoped permissions, audit trail | yes | basic | yes | **Done** |
@@ -58,7 +58,7 @@ Salary structures, CTC breakup, monthly run with preview and approval, LOP from 
 | Area | Darwinbox | Kredily | Frappe HR | PeopleOS |
 |---|---|---|---|---|
 | Recruitment / ATS, offers | yes | add-on | yes | Planned |
-| Onboarding and exit, F&F | yes | yes | yes | Planned |
+| Onboarding and exit, F&F | yes | yes | yes | Probation and confirmation, resignations and HR-started exits with a checklist built. Onboarding tasks and money in the full and final settlement Planned |
 | Performance: goals, appraisal cycles, 360 | yes | add-on | yes | Planned |
 | Learning | yes | - | basic | Planned |
 | Expenses and travel | yes | yes | yes | Planned |

@@ -1,11 +1,12 @@
 import { Injectable } from "@nestjs/common";
 import { hasPermission } from "@peopleos/business-rules";
 import type { ApprovalsQuery } from "@peopleos/validation";
-import type { ApprovalItemDto, LeaveRequestDto, RegularizationDto } from "@peopleos/shared-types";
+import type { ApprovalItemDto, LeaveRequestDto, RegularizationDto, SeparationDto } from "@peopleos/shared-types";
 import { RegularizationService } from "../attendance/regularization.service";
 import { AppError } from "../common/app-error";
 import type { AuthContext } from "../common/auth-context";
 import { LeaveService } from "../leave/leave.service";
+import { SeparationsService } from "../lifecycle/separations.service";
 
 const longDate = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
@@ -42,40 +43,59 @@ const fromCorrection = (r: RegularizationDto): ApprovalItemDto => ({
   can: r.can,
 });
 
+const fromSeparation = (r: SeparationDto): ApprovalItemDto => ({
+  type: "SEPARATION",
+  id: r.id,
+  employee: { id: r.employee.id, employeeCode: r.employee.employeeCode, name: r.employee.name, centre: r.employee.centre },
+  title: r.type === "RESIGNATION" ? "Resignation" : "Exit",
+  detail: `Last working day ${longDate(r.lastWorkingDate)}`,
+  reason: r.reason,
+  status: r.status === "COMPLETED" ? "APPROVED" : r.status,
+  decidedBy: r.decidedBy,
+  decidedAt: r.decidedAt,
+  decisionNote: r.decisionNote,
+  createdAt: r.createdAt,
+  approval: r.approval,
+  can: { cancel: false, decide: r.can.decide },
+});
 /** One inbox for everything a manager or HR has to decide: leave requests and attendance corrections. */
 @Injectable()
 export class ApprovalsService {
   constructor(
     private readonly leave: LeaveService,
     private readonly regularizations: RegularizationService,
+    private readonly separations: SeparationsService,
   ) {}
 
   async list(auth: AuthContext, q: ApprovalsQuery) {
-    const canLeave = hasPermission(auth.grants, "leave:approve") && q.type !== "REGULARIZATION";
-    const canCorrect = hasPermission(auth.grants, "attendance:approve") && q.type !== "LEAVE";
+    const canLeave = hasPermission(auth.grants, "leave:approve") && (!q.type || q.type === "LEAVE");
+    const canCorrect = hasPermission(auth.grants, "attendance:approve") && (!q.type || q.type === "REGULARIZATION");
+    const canExit = hasPermission(auth.grants, "leave:approve") && (!q.type || q.type === "SEPARATION");
     if (!hasPermission(auth.grants, "leave:approve") && !hasPermission(auth.grants, "attendance:approve")) throw AppError.forbidden();
     // Take enough from each source to fill the requested page after merging.
     const take = q.page * q.pageSize;
-    const [leave, fixes] = await Promise.all([
+    const [leave, fixes, exits] = await Promise.all([
       canLeave ? this.leave.listForApprover(auth, { page: 1, pageSize: take, status: q.status }) : { total: 0, rows: [] },
       canCorrect ? this.regularizations.listForApprover(auth, { page: 1, pageSize: take, status: q.status }) : { total: 0, rows: [] },
+      canExit ? this.separations.listForApprover(auth, { page: 1, pageSize: take, status: q.status }) : { total: 0, rows: [] },
     ]);
-    const [leaveDtos, fixDtos] = await Promise.all([this.leave.present(auth, leave.rows), this.regularizations.present(auth, fixes.rows)]);
-    const merged = [...leaveDtos.map(fromLeave), ...fixDtos.map(fromCorrection)];
+    const [leaveDtos, fixDtos, exitDtos] = await Promise.all([this.leave.present(auth, leave.rows), this.regularizations.present(auth, fixes.rows), this.separations.present(auth, exits.rows)]);
+    const merged = [...leaveDtos.map(fromLeave), ...fixDtos.map(fromCorrection), ...exitDtos.map(fromSeparation)];
     // Oldest first while waiting (so nothing is forgotten); newest first once decided.
     merged.sort((a, b) => (q.status === "PENDING" ? a.createdAt.localeCompare(b.createdAt) : (b.decidedAt ?? b.createdAt).localeCompare(a.decidedAt ?? a.createdAt)));
     const start = (q.page - 1) * q.pageSize;
-    return { items: merged.slice(start, start + q.pageSize), total: leave.total + fixes.total, page: q.page, pageSize: q.pageSize };
+    return { items: merged.slice(start, start + q.pageSize), total: leave.total + fixes.total + exits.total, page: q.page, pageSize: q.pageSize };
   }
 
   /** How many requests are waiting for this person (for the badge in the menu). */
   async pendingCount(auth: AuthContext): Promise<{ pending: number }> {
     const canLeave = hasPermission(auth.grants, "leave:approve");
     const canCorrect = hasPermission(auth.grants, "attendance:approve");
-    const [a, b] = await Promise.all([
+    const [a, b, c] = await Promise.all([
       canLeave ? this.leave.listForApprover(auth, { page: 1, pageSize: 1, status: "PENDING" }) : { total: 0 },
       canCorrect ? this.regularizations.listForApprover(auth, { page: 1, pageSize: 1, status: "PENDING" }) : { total: 0 },
+      canLeave ? this.separations.listForApprover(auth, { page: 1, pageSize: 1, status: "PENDING" }) : { total: 0 },
     ]);
-    return { pending: a.total + b.total };
+    return { pending: a.total + b.total + c.total };
   }
 }

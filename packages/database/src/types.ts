@@ -9,7 +9,48 @@ export type ScopeType = "ORGANIZATION" | "LEGAL_ENTITY" | "CENTRE" | "TEAM" | "S
 export type LoginFailureReason = "UNKNOWN_USER" | "BAD_PASSWORD" | "ACCOUNT_LOCKED" | "ACCOUNT_DISABLED" | "BAD_MFA_CODE";
 export type EmployeeStatus = "PRE_JOINING" | "ACTIVE" | "ON_NOTICE" | "EXITED" | "ARCHIVED";
 export type EmploymentType = "FULL_TIME" | "PART_TIME" | "CONTRACT" | "INTERN" | "CONSULTANT";
-export type ApprovalKind = "LEAVE" | "COMP_OFF" | "ENCASHMENT" | "REGULARIZATION";
+export type ApprovalKind = "LEAVE" | "COMP_OFF" | "ENCASHMENT" | "REGULARIZATION" | "SEPARATION";
+export type SeparationType = "RESIGNATION" | "TERMINATION" | "RETIREMENT" | "END_OF_CONTRACT" | "ABSCONDING";
+export interface SeparationChecklistRow {
+  key: string;
+  label: string;
+  done: boolean;
+  doneAt: Date | null;
+  doneById: string | null;
+  note: string | null;
+}
+export interface SeparationRow {
+  id: string;
+  organizationId: string;
+  employeeId: string;
+  centreId: string;
+  type: SeparationType;
+  reason: string;
+  noticeDate: string;
+  lastWorkingDate: string;
+  status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "COMPLETED";
+  requestedById: string;
+  decidedById: string | null;
+  decidedAt: Date | null;
+  decisionNote: string | null;
+  steps: ApprovalStepRow[];
+  step: number;
+  trail: ApprovalTrailRow[];
+  checklist: SeparationChecklistRow[];
+  completedAt: Date | null;
+  completedById: string | null;
+  settlementNote: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface LetterTemplateRow {
+  id: string;
+  organizationId: string;
+  key: string;
+  body: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
 export type ApproverType = "MANAGER" | "SKIP_LEVEL" | "ROLE";
 export interface ApprovalStepRow {
   approver: ApproverType;

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { paginationSchema } from "./common";
 
-export const approvalKinds = ["LEAVE", "COMP_OFF", "ENCASHMENT", "REGULARIZATION"] as const;
+export const approvalKinds = ["LEAVE", "COMP_OFF", "ENCASHMENT", "REGULARIZATION", "SEPARATION"] as const;
 export const MAX_APPROVAL_STEPS = 5;
 
 /**

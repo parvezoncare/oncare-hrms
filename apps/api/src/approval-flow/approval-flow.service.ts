@@ -11,8 +11,8 @@ import { toActor, type AuthContext, type RequestMeta } from "../common/auth-cont
 import { EmployeesService } from "../employees/employees.service";
 import { DB, type Db } from "../infra/infra.module";
 
-export const APPROVAL_KINDS: ApprovalKind[] = ["LEAVE", "COMP_OFF", "ENCASHMENT", "REGULARIZATION"];
-/** The permission that lets someone decide each kind of request. */
+export const APPROVAL_KINDS: ApprovalKind[] = ["LEAVE", "COMP_OFF", "ENCASHMENT", "REGULARIZATION", "SEPARATION"];
+/** The permission that lets someone decide each kind of request. A resignation is decided by the people who approve leave. */
 export const permissionFor = (kind: ApprovalKind): PermissionCode => (kind === "REGULARIZATION" ? "attendance:approve" : "leave:approve");
 const DEFAULT_STEPS: ApprovalStepRow[] = [{ approver: "MANAGER", roleKey: null }];
 

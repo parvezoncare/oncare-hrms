@@ -6,13 +6,15 @@ import { useParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm, type FieldValues, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowLeft, ArrowRightLeft, Archive, Camera, KeyRound, Pencil, TriangleAlert, Undo2 } from "lucide-react";
+import { ArrowLeft, ArrowRightLeft, Archive, Camera, DoorOpen, FileText, KeyRound, Pencil, TriangleAlert, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import type { CreatedUserDto, EmployeeDto } from "@peopleos/shared-types";
 import { employeeTransferSchema, employeeUpdateSchema } from "@peopleos/validation";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { ErrorState } from "@/components/common/page";
 import { EmployeeAvatar } from "@/components/employees/employee-avatar";
+import { StartExitDialog } from "@/components/lifecycle/start-exit-dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { EmployeeFormSections, applyServerErrors, editDefaults, useEmployeeForm } from "@/components/employees/employee-form";
 import { CustomFieldValues } from "@/components/employees/custom-fields";
 import { EmployeeDocuments } from "@/components/employees/employee-documents";
@@ -27,6 +29,13 @@ import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { TempPasswordDialog } from "../../admin/users/temp-password-dialog";
 
+const LETTERS = [
+  { key: "OFFER", name: "Offer letter" },
+  { key: "APPOINTMENT", name: "Appointment letter" },
+  { key: "CONFIRMATION", name: "Confirmation letter" },
+  { key: "EXPERIENCE", name: "Experience letter" },
+  { key: "RELIEVING", name: "Relieving letter" },
+];
 type Tab = "overview" | "employment" | "documents" | "statutory";
 const labelOf = (opts: { value: string; label: string }[], v: string | null) => opts.find((o) => o.value === v)?.label ?? "—";
 const date = (v: string | null) => (v ? new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(`${v}T00:00:00`)) : "—");
@@ -50,6 +59,7 @@ export default function EmployeeProfilePage() {
   const [confirmStatus, setConfirmStatus] = useState(false);
   const [login, setLogin] = useState<CreatedUserDto | null>(null);
   const [photoVersion, setPhotoVersion] = useState(0);
+  const [exiting, setExiting] = useState(false);
   const photoInput = useRef<HTMLInputElement>(null);
 
   const q = useQuery({ queryKey: ["employee", id], queryFn: () => api.employees.get(id) });
@@ -163,6 +173,27 @@ export default function EmployeeProfilePage() {
             {!e.hasLogin && !archived && e.permissions.update && can("user:manage") && can("role:manage") && (
               <Button variant="secondary" loading={makeLogin.isPending} onClick={() => makeLogin.mutate()}>
                 <KeyRound /> Create sign-in
+              </Button>
+            )}
+            {e.permissions.update && !archived && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="secondary">
+                    <FileText /> Letters
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent className="w-52">
+                  {LETTERS.map((l) => (
+                    <DropdownMenuItem key={l.key} asChild>
+                      <Link href={`/employees/${id}/letters/${l.key}`}>{l.name}</Link>
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+            {e.permissions.archive && !archived && e.status !== "EXITED" && (
+              <Button variant="ghost" onClick={() => setExiting(true)}>
+                <DoorOpen /> End employment
               </Button>
             )}
             {e.permissions.archive && (
@@ -369,6 +400,7 @@ export default function EmployeeProfilePage() {
         loading={status.isPending}
         onConfirm={() => status.mutate(archived ? "ACTIVE" : "ARCHIVED")}
       />
+      {exiting && <StartExitDialog employee={{ id, label: `${fullName(e)} (${e.employeeCode})` }} onClose={() => setExiting(false)} />}
       {login && (
         <TempPasswordDialog
           email={login.user.email}

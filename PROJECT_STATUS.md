@@ -78,3 +78,4 @@ See `docs/FEATURE_PARITY.md` for the Darwinbox / Kredily / Frappe HR comparison 
 5. Payroll will not be marked production-ready without independent statutory and financial validation.
 6. The code is in git (github.com/parvezoncare/oncare-hrms). No production deployment or real employee import has been performed.
 - Approvals can have several steps per kind of request (Administration > Approval flows). Approvers and requesters are notified under the bell and by email.
+- Employee lifecycle: probation list with confirm or extend, resignations through the approval flow, HR-started exits with a checklist and a closing step that ends the person's post and sign-in, and printable letters whose wording HR can change (Administration > Letter templates).

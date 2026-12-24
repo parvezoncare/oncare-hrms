@@ -636,7 +636,7 @@ export const approvalPolicySchema = new Schema(
   {
     _id: id,
     organizationId: ref(),
-    kind: { ...oneOf(["LEAVE", "COMP_OFF", "ENCASHMENT", "REGULARIZATION"]), required: true },
+    kind: { ...oneOf(["LEAVE", "COMP_OFF", "ENCASHMENT", "REGULARIZATION", "SEPARATION"]), required: true },
     steps: { type: [new Schema({ ...approvalStep, /** The step applies only to requests of at least this many days (0 = always). */ minDays: { type: Number, default: 0 } }, { _id: false })], default: [] },
   },
   stamped,
@@ -659,3 +659,44 @@ export const notificationSchema = new Schema(
 );
 notificationSchema.index({ userId: 1, createdAt: -1 });
 notificationSchema.index({ userId: 1, readAt: 1 });
+
+export const SEPARATION_TYPE = ["RESIGNATION", "TERMINATION", "RETIREMENT", "END_OF_CONTRACT", "ABSCONDING"] as const;
+/** Someone leaving: asked for by the employee (resignation) or started by HR, approved, then closed once the exit checklist is done. */
+export const separationSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    employeeId: ref(),
+    centreId: ref(),
+    type: { ...oneOf(SEPARATION_TYPE), required: true },
+    reason: str(),
+    noticeDate: str(),
+    lastWorkingDate: str(),
+    status: { ...oneOf(["PENDING", "APPROVED", "REJECTED", "CANCELLED", "COMPLETED"]), default: "PENDING" },
+    requestedById: ref(),
+    decidedById: ref(false),
+    decidedAt: nullable(Date),
+    decisionNote: nullable(String),
+    steps: { type: [new Schema(approvalStep, { _id: false })], default: [] },
+    step: { type: Number, default: 0 },
+    trail: { type: [new Schema(approvalTrail, { _id: false })], default: [] },
+    checklist: { type: [new Schema({ key: str(), label: str(), done: { type: Boolean, default: false }, doneAt: nullable(Date), doneById: ref(false), note: nullable(String) }, { _id: false })], default: [] },
+    completedAt: nullable(Date),
+    completedById: ref(false),
+    settlementNote: nullable(String),
+  },
+  stamped,
+);
+separationSchema.index({ employeeId: 1, status: 1 });
+separationSchema.index({ organizationId: 1, status: 1, createdAt: -1 });
+/** Wording of a letter that HR has changed from the built-in one. */
+export const letterTemplateSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    key: str(),
+    body: str(),
+  },
+  stamped,
+);
+letterTemplateSchema.index({ organizationId: 1, key: 1 }, { unique: true });

@@ -627,6 +627,49 @@ export class EmployeesService {
     return this.get(auth, id);
   }
 
+  /** Moves someone between serving notice and active, when a resignation is approved or taken back. */
+  async setNoticeStatus(tx: Tx, auth: AuthContext, id: string, status: "ACTIVE" | "ON_NOTICE", meta: RequestMeta): Promise<void> {
+    const row = await this.db.employee.findFirst({ where: { id, organizationId: auth.organizationId, deletedAt: null }, tx });
+    if (!row) throw AppError.notFound("Employee");
+    if (row.status === status || (row.status !== "ACTIVE" && row.status !== "ON_NOTICE")) return;
+    await this.db.employee.update({ where: { id }, data: { status }, tx });
+    await this.audit.record({ action: status === "ON_NOTICE" ? "employee.notice_started" : "employee.notice_ended", entityType: "Employee", entityId: id, actor: auth, changes: { from: row.status, to: status }, meta }, tx);
+  }
+
+  /**
+   * Ends someone's employment on their last working day: they become exited, their current post
+   * is closed on that day and their sign-in is turned off. Runs inside the caller's transaction;
+   * the caller ends the sessions afterwards with `endSessions`. Refused while people still report to them.
+   */
+  async exitInTx(tx: Tx, auth: AuthContext, id: string, lastWorkingDate: string, meta: RequestMeta): Promise<string | null> {
+    const { row, ctx } = await this.loadVisible(auth, id, tx);
+    this.access.assert(auth, "employee:archive", ctx);
+    if (row.status === "EXITED" || row.status === "ARCHIVED") throw AppError.conflict("EMPLOYEE_INACTIVE", "This person has already left.");
+    const reporterIds = await this.db.employment.distinct("employeeId", { reportingManagerId: id, effectiveTo: null }, tx);
+    const reports = reporterIds.length ? await this.db.employee.count({ where: { id: { $in: reporterIds }, status: { $in: ["ACTIVE", "ON_NOTICE"] }, deletedAt: null }, tx }) : 0;
+    if (reports > 0) throw AppError.conflict("HAS_ACTIVE_REPORTS", `${reports} active employee(s) report to this person. Reassign them first.`, { reports });
+    let revokeUserId: string | null = null;
+    if (row.user) {
+      const superRole = await this.db.role.findFirst({ where: { organizationId: auth.organizationId, key: "SUPER_ADMIN" }, tx });
+      const admin = superRole ? await this.db.userRoleAssignment.count({ where: { userId: row.user.id, roleId: superRole.id, scopeType: "ORGANIZATION" }, tx }) : 0;
+      if (admin > 0) throw AppError.conflict("LINKED_ADMIN", "This person is a Super Admin. Remove that access first.");
+      await this.db.user.update({ where: { id: row.user.id }, data: { status: "DISABLED" }, tx });
+      revokeUserId = row.user.id;
+    }
+    const current = row.employments[0];
+    if (current) {
+      const end = toDate(lastWorkingDate);
+      await this.db.employment.update({ where: { id: current.id }, data: { effectiveTo: end < current.effectiveFrom ? current.effectiveFrom : end }, tx });
+    }
+    await this.db.employee.update({ where: { id }, data: { status: "EXITED" }, tx });
+    await this.audit.record({ action: "employee.exit", entityType: "Employee", entityId: id, actor: auth, changes: { from: row.status, lastWorkingDate, loginDisabled: !!revokeUserId }, meta }, tx);
+    return revokeUserId;
+  }
+
+  async endSessions(userId: string): Promise<void> {
+    await this.sessions.revokeAllForUser(userId, "EMPLOYEE_EXITED");
+  }
+
   /** Gives an employee a sign-in account (Employee role, own records only) and emails an invitation. */
   async createLogin(auth: AuthContext, id: string, sendInvite: boolean, meta: RequestMeta) {
     const { row, ctx } = await this.loadVisible(auth, id);

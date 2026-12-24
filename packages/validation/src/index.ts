@@ -9,3 +9,4 @@ export * from "./leave";
 export * from "./shift";
 export * from "./document";
 export * from "./approval";
+export * from "./lifecycle";

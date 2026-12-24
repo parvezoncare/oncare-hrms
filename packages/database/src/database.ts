@@ -46,6 +46,8 @@ export class Database {
   readonly customField: Repo<T.CustomFieldRow>;
   readonly approvalPolicy: Repo<T.ApprovalPolicyRow>;
   readonly notification: Repo<T.NotificationRow>;
+  readonly separation: Repo<T.SeparationRow>;
+  readonly letterTemplate: Repo<T.LetterTemplateRow>;
 
   private readonly repos: Repo<{ id: string }>[];
 
@@ -80,9 +82,11 @@ export class Database {
     this.customField = r("CustomField", s.customFieldSchema);
     this.approvalPolicy = r("ApprovalPolicy", s.approvalPolicySchema);
     this.notification = r("Notification", s.notificationSchema);
+    this.separation = r("Separation", s.separationSchema);
+    this.letterTemplate = r("LetterTemplate", s.letterTemplateSchema);
     this.repos = [
       this.organization, this.legalEntity, this.centre, this.department, this.designation, this.user, this.role,
-      this.userRoleAssignment, this.session, this.loginHistory, this.passwordResetToken, this.employee, this.employment, this.auditLog, this.attendanceEvent, this.attendanceDay, this.holiday, this.leaveType, this.leaveLedger, this.leaveRequest, this.regularization, this.shift, this.rosterEntry, this.documentType, this.employeeDocument, this.customField, this.approvalPolicy, this.notification,
+      this.userRoleAssignment, this.session, this.loginHistory, this.passwordResetToken, this.employee, this.employment, this.auditLog, this.attendanceEvent, this.attendanceDay, this.holiday, this.leaveType, this.leaveLedger, this.leaveRequest, this.regularization, this.shift, this.rosterEntry, this.documentType, this.employeeDocument, this.customField, this.approvalPolicy, this.notification, this.separation, this.letterTemplate,
     ] as Repo<{ id: string }>[];
   }
 

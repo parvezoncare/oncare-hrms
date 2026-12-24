@@ -84,7 +84,7 @@ describe("notifications", () => {
 describe("approval flows", () => {
   it("are set by administrators, and refuse roles that cannot approve", async () => {
     const worker = await person();
-    expect((await get(admin, "/approval-flows")).body.items).toHaveLength(4);
+    expect((await get(admin, "/approval-flows")).body.items).toHaveLength(5);
     expect((await get(admin, "/approval-flows")).body.items[0]).toMatchObject({ kind: "LEAVE", isDefault: true, steps: [{ approver: "MANAGER" }] });
     expect((await put(worker.token, "/approval-flows/LEAVE", { steps: [] })).status).toBe(403);
     expect((await flow("LEAVE", [{ approver: "ROLE", roleKey: "EMPLOYEE" }])).body.error.code).toBe("ROLE_CANNOT_APPROVE");

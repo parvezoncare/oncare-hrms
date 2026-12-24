@@ -17,6 +17,7 @@ import { HealthController } from "./health/health.controller";
 import { HolidaysModule } from "./holidays/holidays.module";
 import { InfraModule } from "./infra/infra.module";
 import { LeaveModule } from "./leave/leave.module";
+import { LifecycleModule } from "./lifecycle/lifecycle.module";
 import { NotificationsModule } from "./notifications/notifications.module";
 import { OrgModule } from "./org/org.module";
 import { ShiftsModule } from "./shifts/shifts.module";
@@ -58,6 +59,7 @@ const env = loadEnv();
     DocumentsModule,
     AttendanceModule,
     LeaveModule,
+  LifecycleModule,
     ApprovalFlowModule,
   NotificationsModule,
   ApprovalsModule,
