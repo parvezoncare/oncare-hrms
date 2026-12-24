@@ -148,3 +148,17 @@ Which hours apply to a person on a date: the roster entry for that date (a shift
 `customFields` on employee create and update is an object of values by field key (`null` clears one). Values are checked against the field type, required fields are enforced on hiring, and restricted fields need employee:read_sensitive to read or change.
 
 Planned modules add endpoints in later phases; this file is updated with each.
+
+## Notifications and approval flows
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/notifications?page&pageSize&unread` | The caller's own notifications, newest first. Shown under the bell |
+| GET | `/notifications/unread-count` | `{ unread }`. The web app checks it every minute |
+| POST | `/notifications/:id/read`; `/notifications/read-all` | Only the owner can mark their notifications read |
+| GET | `/approval-flows` | organization:read. The flow for each kind (`LEAVE`, `COMP_OFF`, `ENCASHMENT`, `REGULARIZATION`) and the roles that can be chosen. `isDefault: true` means the reporting manager alone decides |
+| PUT | `/approval-flows/:kind` `{ steps: [{ approver: MANAGER or SKIP_LEVEL or ROLE, roleKey?, minDays }] }` | organization:manage. Up to 5 steps; step 1 must apply to every request; a ROLE step needs a role that holds the approve permission for that kind. An empty list restores the default. Audited |
+
+How a request moves: when it is made it copies the steps of the flow that apply to its size (`minDays`) and that someone can carry out (a skip-level step is dropped when the person's manager has no manager). Each decision is recorded in the request's trail. Approving a step that is not the last passes the request on and tells the next approvers; rejecting at any step ends it. Leave, comp-off, encashment and attendance correction responses carry `approval: { step, steps: [{ label }], trail }`. The manager step is decided by anyone whose access covers the person (or their named leave approver), except through a role that decides a later step. The inbox (`GET /approvals?status=PENDING`) lists only what is waiting at a step the caller decides.
+
+Notifications are created when a request is made or passed on (to the people who decide that step) and when it is decided (to the person who asked). Each is also emailed when SMTP is configured.

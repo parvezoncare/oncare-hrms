@@ -4,11 +4,13 @@ import { countedDays, creditsSoFar, istDateKey, leaveYearOf, leaveYearRange } fr
 import type { CompOffClaimInput, DecisionInput, EncashmentInput, LeaveAdjustmentInput, LeaveApplyInput } from "@peopleos/validation";
 import type { LeaveBalanceDto, LeaveBalancesDto, LeaveRequestDto } from "@peopleos/shared-types";
 import { AccessService } from "../access/access.service";
+import { ApprovalFlowService, type Flow } from "../approval-flow/approval-flow.service";
 import { AuditService } from "../audit/audit.service";
 import { AppError } from "../common/app-error";
 import type { AuthContext, RequestMeta } from "../common/auth-context";
 import { EmployeesService } from "../employees/employees.service";
 import { HolidaysService } from "../holidays/holidays.service";
+import { NotificationsService } from "../notifications/notifications.service";
 import { ShiftsService } from "../shifts/shifts.service";
 import { DB, type Db } from "../infra/infra.module";
 import { page } from "../org/list";
@@ -16,6 +18,8 @@ import { page } from "../org/list";
 const BACKDATE_DAYS = 60;
 const AHEAD_DAYS = 400;
 const COMP_OFF_WINDOW_DAYS = 60;
+/** A request made before approval chains existed has one step: the reporting manager. */
+const flowOf = (r: LeaveRequestRow): Flow => ({ steps: r.steps?.length ? r.steps : [{ approver: "MANAGER", roleKey: null }], step: r.step ?? 0, trail: r.trail ?? [] });
 
 const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const sum = (rows: { days: number }[]) => Math.round(rows.reduce((a, r) => a + r.days, 0) * 100) / 100;
@@ -29,6 +33,8 @@ export class LeaveService {
     private readonly employees: EmployeesService,
     private readonly holidays: HolidaysService,
     private readonly shifts: ShiftsService,
+    private readonly flow: ApprovalFlowService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   // ------------------------------------------------------------------- helpers
@@ -193,18 +199,20 @@ export class LeaveService {
     const overlap = await this.db.leaveRequest.findFirst({ where: { employeeId: employee.id, status: { $in: ["PENDING", "APPROVED"] }, kind: { $nin: ["COMP_OFF", "ENCASHMENT"] }, fromDate: { $lte: input.toDate }, toDate: { $gte: input.fromDate } } });
     if (overlap) throw AppError.conflict("OVERLAP", `You already have leave from ${overlap.fromDate} to ${overlap.toDate} that overlaps these dates.`);
 
+    const steps = await this.flow.stepsFor(auth.organizationId, "LEAVE", employee.id, days);
     const created = await this.db.transaction(async (tx) => {
       if (!type.unlimited) {
         const b = await this.balanceOf(employee, type, year, startMonth, tx);
         if (days > (b.available ?? 0)) throw AppError.conflict("INSUFFICIENT_BALANCE", `You have ${b.available} day(s) of ${type.name} available and asked for ${days}.`, { available: b.available, requested: days });
       }
       const row = await this.db.leaveRequest.create({
-        data: { organizationId: auth.organizationId, employeeId: employee.id, centreId: centre.id, leaveTypeId: type.id, kind: "LEAVE", fromDate: input.fromDate, toDate: input.toDate, halfDay: input.halfDay, days, reason: input.reason, status: "PENDING" },
+        data: { organizationId: auth.organizationId, employeeId: employee.id, centreId: centre.id, leaveTypeId: type.id, kind: "LEAVE", fromDate: input.fromDate, toDate: input.toDate, halfDay: input.halfDay, days, reason: input.reason, status: "PENDING", steps, step: 0, trail: [] },
         tx,
       });
       await this.audit.record({ action: "leave.apply", entityType: "LeaveRequest", entityId: row.id, actor: auth, changes: { leaveType: type.code, fromDate: row.fromDate, toDate: row.toDate, days }, meta }, tx);
       return row;
     });
+    await this.announceWaiting(created);
     return (await this.present(auth, [created]))[0]!;
   }
 
@@ -236,14 +244,16 @@ export class LeaveService {
     const days = input.halfDay || day.status === "HALF_DAY" ? 0.5 : 1;
     const dup = await this.db.leaveRequest.findFirst({ where: { employeeId: employee.id, kind: "COMP_OFF", fromDate: input.workedDate, status: { $in: ["PENDING", "APPROVED"] } } });
     if (dup) throw AppError.conflict("ALREADY_CLAIMED", "You already claimed comp-off for that day.");
+    const steps = await this.flow.stepsFor(auth.organizationId, "COMP_OFF", employee.id, days);
     const created = await this.db.transaction(async (tx) => {
       const row = await this.db.leaveRequest.create({
-        data: { organizationId: auth.organizationId, employeeId: employee.id, centreId: centre.id, leaveTypeId: type.id, kind: "COMP_OFF", fromDate: input.workedDate, toDate: input.workedDate, halfDay: null, days, reason: input.reason, status: "PENDING" },
+        data: { organizationId: auth.organizationId, employeeId: employee.id, centreId: centre.id, leaveTypeId: type.id, kind: "COMP_OFF", fromDate: input.workedDate, toDate: input.workedDate, halfDay: null, days, reason: input.reason, status: "PENDING", steps, step: 0, trail: [] },
         tx,
       });
       await this.audit.record({ action: "leave.comp_off_claim", entityType: "LeaveRequest", entityId: row.id, actor: auth, changes: { workedDate: input.workedDate, days }, meta }, tx);
       return row;
     });
+    await this.announceWaiting(created);
     return (await this.present(auth, [created]))[0]!;
   }
 
@@ -258,26 +268,21 @@ export class LeaveService {
     const year = leaveYearOf(today, startMonth);
     const range = leaveYearRange(year, startMonth);
     const centre = await this.centreOf(employee.id);
+    const steps = await this.flow.stepsFor(auth.organizationId, "ENCASHMENT", employee.id, input.days);
     const created = await this.db.transaction(async (tx) => {
       const taken = sum(await this.db.leaveRequest.findMany({ where: { employeeId: employee.id, leaveTypeId: type.id, kind: "ENCASHMENT", status: { $in: ["PENDING", "APPROVED"] }, fromDate: { $gte: range.from, $lte: range.to } }, tx }));
       if (taken + input.days > type.maxEncashDays) throw AppError.conflict("ENCASH_LIMIT", `${type.name} can be encashed for at most ${type.maxEncashDays} day(s) a year. ${taken} already requested or encashed.`, { limit: type.maxEncashDays, taken });
       const b = await this.balanceOf(employee, type, year, startMonth, tx);
       if (input.days > (b.available ?? 0)) throw AppError.conflict("INSUFFICIENT_BALANCE", `You have ${b.available} day(s) of ${type.name} available and asked to encash ${input.days}.`, { available: b.available, requested: input.days });
       const row = await this.db.leaveRequest.create({
-        data: { organizationId: auth.organizationId, employeeId: employee.id, centreId: centre.id, leaveTypeId: type.id, kind: "ENCASHMENT", fromDate: today, toDate: today, halfDay: null, days: input.days, reason: input.reason, status: "PENDING" },
+        data: { organizationId: auth.organizationId, employeeId: employee.id, centreId: centre.id, leaveTypeId: type.id, kind: "ENCASHMENT", fromDate: today, toDate: today, halfDay: null, days: input.days, reason: input.reason, status: "PENDING", steps, step: 0, trail: [] },
         tx,
       });
       await this.audit.record({ action: "leave.encashment_request", entityType: "LeaveRequest", entityId: row.id, actor: auth, changes: { leaveType: type.code, days: input.days }, meta }, tx);
       return row;
     });
+    await this.announceWaiting(created);
     return (await this.present(auth, [created]))[0]!;
-  }
-
-  /** Whether the caller may decide this person's requests: their role scope covers the person, or the person named the caller as their approver. */
-  private async mayDecideFor(auth: AuthContext, employeeId: string, tx?: Tx): Promise<void> {
-    const employee = await this.db.employee.findFirst({ where: { id: employeeId, organizationId: auth.organizationId }, tx });
-    if (employee?.leaveApproverId && employee.leaveApproverId === auth.employeeId) return;
-    this.access.assertVisible(auth, "leave:approve", await this.employees.contextFor(employeeId, tx), "Leave request");
   }
 
   private async load(auth: AuthContext, id: string, tx?: Tx): Promise<LeaveRequestRow> {
@@ -287,11 +292,22 @@ export class LeaveService {
   }
 
   async decide(auth: AuthContext, id: string, input: DecisionInput, meta: RequestMeta): Promise<LeaveRequestDto> {
+    let advanced = false;
     const decided = await this.db.transaction(async (tx) => {
       const req = await this.load(auth, id, tx);
-      await this.mayDecideFor(auth, req.employeeId, tx);
+      const kind = req.kind ?? "LEAVE";
+      const flow = flowOf(req);
+      if (!(await this.flow.canDecide(auth, kind, req.employeeId, flow, tx))) throw AppError.notFound("Leave request");
       if (req.employeeId === auth.employeeId) throw AppError.forbidden("SELF_APPROVAL", "You cannot decide your own request. Someone else must.");
       if (req.status !== "PENDING") throw AppError.conflict("ALREADY_DECIDED", `This request is already ${req.status.toLowerCase()}.`);
+      const trail = [...flow.trail, { userId: auth.userId, name: auth.displayName, step: flow.step, decision: input.decision, note: input.note ?? null, at: new Date() }];
+      // A step that is not the last one passes the request on instead of settling it.
+      if (input.decision === "APPROVE" && flow.step + 1 < flow.steps.length) {
+        advanced = true;
+        const next = await this.db.leaveRequest.update({ where: { id }, data: { step: flow.step + 1, trail }, tx });
+        await this.audit.record({ action: "leave.approve_step", entityType: "LeaveRequest", entityId: id, actor: auth, changes: { employeeId: req.employeeId, kind, step: flow.step + 1, of: flow.steps.length, note: input.note }, meta }, tx);
+        return next;
+      }
       const type = await this.db.leaveType.findByIdOrThrow(req.leaveTypeId, tx);
       if (input.decision === "APPROVE") {
         const employee = await this.db.employee.findByIdOrThrow(req.employeeId, tx);
@@ -314,13 +330,41 @@ export class LeaveService {
           await this.db.leaveLedger.create({ data: { ...entry, year, kind: "USED", days: -req.days, note: null }, tx });
         }
       }
-      const row = await this.db.leaveRequest.update({ where: { id }, data: { status: input.decision === "APPROVE" ? "APPROVED" : "REJECTED", decidedById: auth.userId, decidedAt: new Date(), decisionNote: input.note }, tx });
+      const row = await this.db.leaveRequest.update({ where: { id }, data: { status: input.decision === "APPROVE" ? "APPROVED" : "REJECTED", decidedById: auth.userId, decidedAt: new Date(), decisionNote: input.note, trail }, tx });
       await this.audit.record({ action: input.decision === "APPROVE" ? "leave.approve" : "leave.reject", entityType: "LeaveRequest", entityId: id, actor: auth, changes: { employeeId: req.employeeId, days: req.days, note: input.note }, meta }, tx);
       return row;
     });
+    await (advanced ? this.announceWaiting(decided) : this.announceDecided(decided, auth.displayName));
     return (await this.present(auth, [decided]))[0]!;
   }
 
+  private async titleOf(r: LeaveRequestRow): Promise<{ who: string; what: string; detail: string }> {
+    const [employee, type] = await Promise.all([this.db.employee.findFirst({ where: { id: r.employeeId } }), this.db.leaveType.findFirst({ where: { id: r.leaveTypeId } })]);
+    const days = `${r.days} day${r.days === 1 ? "" : "s"}`;
+    const kind = r.kind ?? "LEAVE";
+    return {
+      who: employee ? `${employee.firstName} ${employee.lastName}` : "An employee",
+      what: kind === "COMP_OFF" ? "comp-off claim" : kind === "ENCASHMENT" ? `encashment of ${type?.name ?? "leave"}` : `${type?.name ?? "leave"} request`,
+      detail: kind === "COMP_OFF" ? `${days} for working on ${r.fromDate}` : kind === "ENCASHMENT" ? days : r.fromDate === r.toDate ? `${days} on ${r.fromDate}` : `${days} from ${r.fromDate} to ${r.toDate}`,
+    };
+  }
+
+  /** Tells the people who decide the request's current step that it is waiting. */
+  private async announceWaiting(r: LeaveRequestRow): Promise<void> {
+    const requester = await this.db.user.findFirst({ where: { employeeId: r.employeeId } });
+    const ids = (await this.flow.approverUserIds(r.organizationId, r.kind ?? "LEAVE", r.employeeId, flowOf(r))).filter((u) => u !== requester?.id);
+    const t = await this.titleOf(r);
+    await this.notifications.notify(ids, { organizationId: r.organizationId, kind: "approval.waiting", title: `${t.who}: ${t.what} is waiting for you`, body: `${t.detail}. ${r.reason}`, link: "/approvals", email: { buttonLabel: "Review request" } });
+  }
+
+  /** Tells the person who asked how it went. */
+  private async announceDecided(r: LeaveRequestRow, by: string): Promise<void> {
+    const requester = await this.db.user.findFirst({ where: { employeeId: r.employeeId } });
+    if (!requester) return;
+    const t = await this.titleOf(r);
+    const approved = r.status === "APPROVED";
+    await this.notifications.notify([requester.id], { organizationId: r.organizationId, kind: "approval.decided", title: `Your ${t.what} was ${approved ? "approved" : "rejected"}`, body: `${t.detail}. ${approved ? "Approved" : "Rejected"} by ${by}.${r.decisionNote ? ` ${r.decisionNote}` : ""}`, link: "/leave", email: { buttonLabel: "Open my leave" } });
+  }
   async cancel(auth: AuthContext, id: string, meta: RequestMeta): Promise<LeaveRequestDto> {
     const cancelled = await this.db.transaction(async (tx) => {
       const req = await this.load(auth, id, tx);
@@ -350,13 +394,15 @@ export class LeaveService {
   /** Builds the API shape for a batch of requests, with names and what the viewer may do. */
   async present(auth: AuthContext, rows: LeaveRequestRow[]): Promise<LeaveRequestDto[]> {
     if (!rows.length) return [];
-    const [employees, types, centres, users, approvable] = await Promise.all([
+    const [employees, types, centres, users, roleNames] = await Promise.all([
       this.db.employee.findMany({ where: { id: { $in: [...new Set(rows.map((r) => r.employeeId))] } } }),
       this.db.leaveType.findMany({ where: { id: { $in: [...new Set(rows.map((r) => r.leaveTypeId))] } } }),
       this.db.centre.findMany({ where: { id: { $in: [...new Set(rows.map((r) => r.centreId))] } } }),
       this.db.user.findMany({ where: { id: { $in: [...new Set(rows.map((r) => r.decidedById).filter((x): x is string => !!x))] } } }),
-      this.approvableIds(auth, rows.map((r) => r.employeeId)),
+      this.flow.roleNames(auth.organizationId),
     ]);
+    const decidable = new Set<string>();
+    for (const r of rows) if (r.status === "PENDING" && r.employeeId !== auth.employeeId && (await this.flow.canDecide(auth, r.kind ?? "LEAVE", r.employeeId, flowOf(r)))) decidable.add(r.id);
     const emp = new Map(employees.map((e) => [e.id, e]));
     const type = new Map(types.map((t) => [t.id, t]));
     const centre = new Map(centres.map((c) => [c.id, c]));
@@ -381,23 +427,10 @@ export class LeaveService {
         decidedAt: r.decidedAt?.toISOString() ?? null,
         decisionNote: r.decisionNote,
         createdAt: r.createdAt.toISOString(),
-        can: { cancel: own && (r.status === "PENDING" || (r.status === "APPROVED" && (r.kind ?? "LEAVE") === "LEAVE" && r.fromDate > today)), decide: r.status === "PENDING" && !own && approvable.has(r.employeeId) },
+        approval: this.flow.progress(flowOf(r), roleNames),
+        can: { cancel: own && (r.status === "PENDING" || (r.status === "APPROVED" && (r.kind ?? "LEAVE") === "LEAVE" && r.fromDate > today)), decide: decidable.has(r.id) },
       };
     });
-  }
-
-  /** Database filter for the people whose requests the caller may decide: those their role scope covers, plus those who named them as approver. */
-  private async approveScope(auth: AuthContext): Promise<Record<string, unknown>> {
-    const visible = await this.employees.visibility(auth, "leave:approve");
-    return auth.employeeId ? { $or: [visible, { leaveApproverId: auth.employeeId }] } : visible;
-  }
-
-  /** Of these employees, the ones whose leave the caller may approve. */
-  async approvableIds(auth: AuthContext, ids: string[]): Promise<Set<string>> {
-    const unique = [...new Set(ids)];
-    if (!unique.length) return new Set();
-    const found = await this.db.employee.findMany({ where: { $and: [{ id: { $in: unique } }, await this.approveScope(auth)] } });
-    return new Set(found.map((e) => e.id));
   }
 
   async myRequests(auth: AuthContext, q: { page: number; pageSize: number; status?: string }) {
@@ -410,13 +443,20 @@ export class LeaveService {
     return page(await this.present(auth, rows), total, q);
   }
 
-  /** Requests from people whose leave the caller may approve (scope of leave:approve). */
+  /** Requests waiting at a step the caller decides; for other statuses, requests of people the caller's access covers. */
   async listForApprover(auth: AuthContext, q: { page: number; pageSize: number; status: string }) {
-    const ids = (await this.db.employee.findMany({ where: { $and: [{ organizationId: auth.organizationId, deletedAt: null }, await this.approveScope(auth)] } })).map((e) => e.id).filter((id) => id !== auth.employeeId);
+    if (q.status === "PENDING") {
+      const pending = await this.db.leaveRequest.findMany({ where: { organizationId: auth.organizationId, status: "PENDING" }, orderBy: [{ fromDate: "asc" }], take: 1000 });
+      const mine: LeaveRequestRow[] = [];
+      for (const r of pending) if (r.employeeId !== auth.employeeId && (await this.flow.canDecide(auth, r.kind ?? "LEAVE", r.employeeId, flowOf(r)))) mine.push(r);
+      return { total: mine.length, rows: mine.slice((q.page - 1) * q.pageSize, q.page * q.pageSize) };
+    }
+    const visible = await this.employees.visibility(auth, "leave:approve");
+    const ids = (await this.db.employee.findMany({ where: { $and: [{ organizationId: auth.organizationId, deletedAt: null }, visible] } })).map((e) => e.id).filter((id) => id !== auth.employeeId);
     const where = { organizationId: auth.organizationId, employeeId: { $in: ids }, status: q.status };
     const [total, rows] = await Promise.all([
       this.db.leaveRequest.count({ where }),
-      this.db.leaveRequest.findMany({ where, orderBy: q.status === "PENDING" ? [{ fromDate: "asc" }] : [{ updatedAt: "desc" }], skip: (q.page - 1) * q.pageSize, take: q.pageSize }),
+      this.db.leaveRequest.findMany({ where, orderBy: [{ updatedAt: "desc" }], skip: (q.page - 1) * q.pageSize, take: q.pageSize }),
     ]);
     return { total, rows };
   }

@@ -4,6 +4,7 @@ import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
 import { LoggerModule } from "nestjs-pino";
 import { AccessModule } from "./access/access.module";
 import { AttendanceModule } from "./attendance/attendance.module";
+import { ApprovalFlowModule } from "./approval-flow/approval-flow.module";
 import { ApprovalsModule } from "./approvals/approvals.module";
 import { AuditModule } from "./audit/audit.module";
 import { AuthGuard } from "./auth/auth.guard";
@@ -16,6 +17,7 @@ import { HealthController } from "./health/health.controller";
 import { HolidaysModule } from "./holidays/holidays.module";
 import { InfraModule } from "./infra/infra.module";
 import { LeaveModule } from "./leave/leave.module";
+import { NotificationsModule } from "./notifications/notifications.module";
 import { OrgModule } from "./org/org.module";
 import { ShiftsModule } from "./shifts/shifts.module";
 import { StorageModule } from "./storage/storage.module";
@@ -56,7 +58,9 @@ const env = loadEnv();
     DocumentsModule,
     AttendanceModule,
     LeaveModule,
-    ApprovalsModule,
+    ApprovalFlowModule,
+  NotificationsModule,
+  ApprovalsModule,
     SystemModule,
   ],
   controllers: [HealthController],

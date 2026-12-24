@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Badge, Card, Skeleton } from "@/components/ui/card";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, Input, Select, Textarea } from "@/components/ui/form-controls";
+import { ApprovalChain } from "@/components/leave/approval-chain";
 import { REQUEST_STATUS } from "@/components/leave/status";
 import { api, errorMessage } from "@/lib/api";
 
@@ -268,6 +269,7 @@ export default function MyLeavePage() {
         <div>
           <Badge tone={REQUEST_STATUS[r.status].tone}>{REQUEST_STATUS[r.status].label}</Badge>
           {r.decisionNote && <div className="mt-1 max-w-48 truncate text-xs text-subtle" title={r.decisionNote}>{r.decisionNote}</div>}
+          <ApprovalChain approval={r.approval} status={r.status} className="mt-1.5 max-w-56" />
         </div>
       ),
     },

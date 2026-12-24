@@ -45,7 +45,7 @@ Status: **Done** = built and tested. **Next** = next phase. **Planned** = later.
 
 ## Leave
 
-Leave types and policies by category and location, accrual, carry-forward, encashment, half-day, sandwich rules, team calendar, comp-off. Built: types, monthly or yearly credit, pro-rating, carry-forward, half days, ledger balances, requests and approval, HR adjustments, comp-off claims, work from home, encashment requests, calendar-day leave (maternity), a named leave approver per employee. Planned: sandwich rules, comp-off expiry, a team leave calendar, leave on payslips (with payroll).
+Leave types and policies by category and location, accrual, carry-forward, encashment, half-day, sandwich rules, team calendar, comp-off. Built: types, monthly or yearly credit, pro-rating, carry-forward, half days, ledger balances, requests and approval, HR adjustments, comp-off claims, work from home, encashment requests, calendar-day leave (maternity), a named leave approver per employee, multi-step approval flows (manager, manager's manager, any role, optionally only for longer requests), in-app and email notifications for approvals. Planned: sandwich rules, comp-off expiry, a team leave calendar, leave on payslips (with payroll).
 
 ## Payroll (India)
 

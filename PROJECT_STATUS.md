@@ -77,3 +77,4 @@ See `docs/FEATURE_PARITY.md` for the Darwinbox / Kredily / Frappe HR comparison 
 4. Hospital centre addresses for Varthur and Kalyan Nagar have no PIN code, and centre latitude/longitude are not filled in yet, so punching is not geofenced until you add them in Organization > Centres.
 5. Payroll will not be marked production-ready without independent statutory and financial validation.
 6. The code is in git (github.com/parvezoncare/oncare-hrms). No production deployment or real employee import has been performed.
+- Approvals can have several steps per kind of request (Administration > Approval flows). Approvers and requesters are notified under the bell and by email.

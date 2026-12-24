@@ -14,6 +14,8 @@ import type {
   EmployeeListItemDto,
   EmploymentDto,
   ApprovalItemDto,
+  ApprovalPolicyDto,
+  NotificationDto,
   CustomFieldDto,
   DocumentTypeDto,
   EmployeeDocumentDto,
@@ -128,6 +130,16 @@ export function createEndpoints(c: ApiClient) {
       requestEncashment: (body: unknown) => c.post<LeaveRequestDto>("/leave/encashments", body),
       decide: (id: string, body: unknown) => c.post<LeaveRequestDto>(`/leave/requests/${id}/decision`, body),
       cancel: (id: string) => c.post<LeaveRequestDto>(`/leave/requests/${id}/cancel`, {}),
+    },
+    notifications: {
+      list: (q?: Query) => c.get<Paginated<NotificationDto>>("/notifications", q),
+      unreadCount: () => c.get<{ unread: number }>("/notifications/unread-count"),
+      markRead: (id: string) => c.post<{ ok: boolean }>(`/notifications/${id}/read`, {}),
+      readAll: () => c.post<{ ok: boolean }>("/notifications/read-all", {}),
+    },
+    approvalFlows: {
+      list: () => c.get<{ items: ApprovalPolicyDto[]; roles: { key: string; name: string; canApprove: { LEAVE: boolean; REGULARIZATION: boolean } }[] }>("/approval-flows"),
+      set: (kind: string, body: unknown) => c.put<ApprovalPolicyDto>(`/approval-flows/${kind}`, body),
     },
     approvals: {
       list: (q?: Query) => c.get<Paginated<ApprovalItemDto>>("/approvals", q),

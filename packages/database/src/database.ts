@@ -44,6 +44,8 @@ export class Database {
   readonly documentType: Repo<T.DocumentTypeRow>;
   readonly employeeDocument: Repo<T.EmployeeDocumentRow>;
   readonly customField: Repo<T.CustomFieldRow>;
+  readonly approvalPolicy: Repo<T.ApprovalPolicyRow>;
+  readonly notification: Repo<T.NotificationRow>;
 
   private readonly repos: Repo<{ id: string }>[];
 
@@ -76,9 +78,11 @@ export class Database {
     this.documentType = r("DocumentType", s.documentTypeSchema);
     this.employeeDocument = r("EmployeeDocument", s.employeeDocumentSchema);
     this.customField = r("CustomField", s.customFieldSchema);
+    this.approvalPolicy = r("ApprovalPolicy", s.approvalPolicySchema);
+    this.notification = r("Notification", s.notificationSchema);
     this.repos = [
       this.organization, this.legalEntity, this.centre, this.department, this.designation, this.user, this.role,
-      this.userRoleAssignment, this.session, this.loginHistory, this.passwordResetToken, this.employee, this.employment, this.auditLog, this.attendanceEvent, this.attendanceDay, this.holiday, this.leaveType, this.leaveLedger, this.leaveRequest, this.regularization, this.shift, this.rosterEntry, this.documentType, this.employeeDocument, this.customField,
+      this.userRoleAssignment, this.session, this.loginHistory, this.passwordResetToken, this.employee, this.employment, this.auditLog, this.attendanceEvent, this.attendanceDay, this.holiday, this.leaveType, this.leaveLedger, this.leaveRequest, this.regularization, this.shift, this.rosterEntry, this.documentType, this.employeeDocument, this.customField, this.approvalPolicy, this.notification,
     ] as Repo<{ id: string }>[];
   }
 

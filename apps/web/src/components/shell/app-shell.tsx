@@ -12,6 +12,7 @@ import { useAuth } from "@/lib/auth";
 import { ALL_NAV_ITEMS, NAV, breadcrumbsFor, isActivePath, type NavItem } from "@/lib/nav";
 import { cn, initials } from "@/lib/utils";
 import { Logo } from "./logo";
+import { NotificationBell } from "./notification-bell";
 
 function useVisibleNav() {
   const { can } = useAuth();
@@ -243,6 +244,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span className="hidden flex-1 text-left sm:block">Search…</span>
               <kbd className="hidden rounded border border-border bg-surface-muted px-1.5 py-0.5 text-[11px] font-medium text-subtle sm:block">Ctrl K</kbd>
             </button>
+            <NotificationBell />
             <UserMenu />
           </div>
         </header>

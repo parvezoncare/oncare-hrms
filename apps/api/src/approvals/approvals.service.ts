@@ -22,6 +22,7 @@ const fromLeave = (r: LeaveRequestDto): ApprovalItemDto => ({
   decidedAt: r.decidedAt,
   decisionNote: r.decisionNote,
   createdAt: r.createdAt,
+  approval: r.approval,
   can: r.can,
 });
 
@@ -37,6 +38,7 @@ const fromCorrection = (r: RegularizationDto): ApprovalItemDto => ({
   decidedAt: r.decidedAt,
   decisionNote: r.decisionNote,
   createdAt: r.createdAt,
+  approval: r.approval,
   can: r.can,
 });
 

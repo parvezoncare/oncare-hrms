@@ -9,6 +9,39 @@ export type ScopeType = "ORGANIZATION" | "LEGAL_ENTITY" | "CENTRE" | "TEAM" | "S
 export type LoginFailureReason = "UNKNOWN_USER" | "BAD_PASSWORD" | "ACCOUNT_LOCKED" | "ACCOUNT_DISABLED" | "BAD_MFA_CODE";
 export type EmployeeStatus = "PRE_JOINING" | "ACTIVE" | "ON_NOTICE" | "EXITED" | "ARCHIVED";
 export type EmploymentType = "FULL_TIME" | "PART_TIME" | "CONTRACT" | "INTERN" | "CONSULTANT";
+export type ApprovalKind = "LEAVE" | "COMP_OFF" | "ENCASHMENT" | "REGULARIZATION";
+export type ApproverType = "MANAGER" | "SKIP_LEVEL" | "ROLE";
+export interface ApprovalStepRow {
+  approver: ApproverType;
+  roleKey: string | null;
+}
+export interface ApprovalTrailRow {
+  userId: string;
+  name: string;
+  step: number;
+  decision: "APPROVE" | "REJECT";
+  note: string | null;
+  at: Date;
+}
+export interface ApprovalPolicyRow {
+  id: string;
+  organizationId: string;
+  kind: ApprovalKind;
+  steps: (ApprovalStepRow & { minDays: number })[];
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface NotificationRow {
+  id: string;
+  organizationId: string;
+  userId: string;
+  kind: string;
+  title: string;
+  body: string | null;
+  link: string | null;
+  readAt: Date | null;
+  createdAt: Date;
+}
 export type LeaveTypeKind = "REGULAR" | "COMP_OFF" | "WFH";
 export type LeaveRequestKind = "LEAVE" | "COMP_OFF" | "ENCASHMENT";
 export type Gender = "MALE" | "FEMALE" | "OTHER";
@@ -420,6 +453,10 @@ export interface LeaveRequestRow {
   decidedById: string | null;
   decidedAt: Date | null;
   decisionNote: string | null;
+  /** The approvers this request has to pass, in order, and the one it is waiting for. */
+  steps: ApprovalStepRow[];
+  step: number;
+  trail: ApprovalTrailRow[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -439,6 +476,9 @@ export interface RegularizationRow {
   decidedById: string | null;
   decidedAt: Date | null;
   decisionNote: string | null;
+  steps: ApprovalStepRow[];
+  step: number;
+  trail: ApprovalTrailRow[];
   createdAt: Date;
   updatedAt: Date;
 }

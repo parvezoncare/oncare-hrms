@@ -485,6 +485,9 @@ leaveLedgerSchema.index({ requestId: 1 });
 // An accrual, grant or carry-forward for a period can exist only once.
 leaveLedgerSchema.index({ employeeId: 1, leaveTypeId: 1, year: 1, kind: 1, period: 1 }, { unique: true, partialFilterExpression: { period: { $type: "string" } } });
 
+/** One step of a request's approval chain, as it was when the request was made. */
+const approvalStep = { approver: { ...oneOf(["MANAGER", "SKIP_LEVEL", "ROLE"]), required: true }, roleKey: nullable(String) };
+const approvalTrail = { userId: ref(), name: str(), step: { type: Number, required: true }, decision: { ...oneOf(["APPROVE", "REJECT"]), required: true }, note: nullable(String), at: { type: Date, required: true } };
 export const leaveRequestSchema = new Schema(
   {
     _id: id,
@@ -503,6 +506,10 @@ export const leaveRequestSchema = new Schema(
     decidedById: ref(false),
     decidedAt: nullable(Date),
     decisionNote: nullable(String),
+    /** The approvers this request has to pass, in order, and the one it is waiting for. */
+    steps: { type: [new Schema(approvalStep, { _id: false })], default: [] },
+    step: { type: Number, default: 0 },
+    trail: { type: [new Schema(approvalTrail, { _id: false })], default: [] },
   },
   stamped,
 );
@@ -525,6 +532,9 @@ export const regularizationSchema = new Schema(
     decidedById: ref(false),
     decidedAt: nullable(Date),
     decisionNote: nullable(String),
+    steps: { type: [new Schema(approvalStep, { _id: false })], default: [] },
+    step: { type: Number, default: 0 },
+    trail: { type: [new Schema(approvalTrail, { _id: false })], default: [] },
   },
   stamped,
 );
@@ -620,3 +630,32 @@ export const customFieldSchema = new Schema(
   stamped,
 );
 customFieldSchema.index({ organizationId: 1, key: 1 }, { unique: true });
+
+/** Who has to approve each kind of request, in order. No policy means the reporting manager alone. */
+export const approvalPolicySchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    kind: { ...oneOf(["LEAVE", "COMP_OFF", "ENCASHMENT", "REGULARIZATION"]), required: true },
+    steps: { type: [new Schema({ ...approvalStep, /** The step applies only to requests of at least this many days (0 = always). */ minDays: { type: Number, default: 0 } }, { _id: false })], default: [] },
+  },
+  stamped,
+);
+approvalPolicySchema.index({ organizationId: 1, kind: 1 }, { unique: true });
+/** Something a person should know about, shown under the bell and (when possible) emailed. */
+export const notificationSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    userId: ref(),
+    kind: str(),
+    title: str(),
+    body: nullable(String),
+    /** App path to open, for example /approvals. */
+    link: nullable(String),
+    readAt: nullable(Date),
+  },
+  created,
+);
+notificationSchema.index({ userId: 1, createdAt: -1 });
+notificationSchema.index({ userId: 1, readAt: 1 });

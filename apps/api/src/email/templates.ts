@@ -107,3 +107,19 @@ export function testEmail(x: { to: string; sentBy: string }): MailMessage {
     }),
   };
 }
+
+/** A short "something needs your attention / has been decided" message with a button into the app. */
+export function notificationEmail(x: { to: string; name: string; title: string; body: string; url: string; buttonLabel: string }): MailMessage {
+  return {
+    to: x.to,
+    subject: x.title,
+    text: `Hello ${x.name},\n\n${x.title}\n${x.body}\n\nOpen it here: ${x.url}\n\nOncare Cancer Care Centre`,
+    html: layout({
+      preheader: x.title,
+      title: x.title,
+      bodyHtml: p(`Hello ${esc(x.name.split(" ")[0] ?? x.name)},`) + p(esc(x.body)),
+      button: { label: x.buttonLabel, url: x.url },
+      footerNote: "You get this because of your role in approvals at Oncare. Open Oncare HRMS to see everything waiting for you.",
+    }),
+  };
+}

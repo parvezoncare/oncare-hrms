@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, Select, Textarea } from "@/components/ui/form-controls";
+import { ApprovalChain } from "@/components/leave/approval-chain";
 import { api, errorMessage } from "@/lib/api";
 import { formatDateTime, initials } from "@/lib/utils";
 
@@ -58,6 +59,16 @@ function DecisionDialog({ item, decision, onClose }: { item: ApprovalItemDto; de
               <span className="font-medium">Their reason: </span>
               {item.reason}
             </p>
+            {item.approval.steps.length > 1 && (
+              <div className="space-y-1.5">
+                <ApprovalChain approval={item.approval} status={item.status} />
+                {item.approval.trail.map((t, i) => (
+                  <p key={i} className="text-xs text-muted">
+                    {t.name} {t.decision === "APPROVE" ? "approved" : "rejected"} step {t.step + 1}.{t.note ? ` ${t.note}` : ""}
+                  </p>
+                ))}
+              </div>
+            )}
             <Field label={decision === "REJECT" ? "Why are you rejecting it?" : "Note (optional)"} htmlFor="d-note" required={decision === "REJECT"} error={formState.errors.note?.message as string | undefined}>
               <Textarea id="d-note" rows={3} {...register("note")} />
             </Field>
@@ -127,6 +138,7 @@ export default function ApprovalsPage() {
             </div>
           )}
           {r.decisionNote && <div className="mt-0.5 max-w-48 truncate text-xs text-subtle" title={r.decisionNote}>{r.decisionNote}</div>}
+          <ApprovalChain approval={r.approval} status={r.status} className="mt-1.5 max-w-56" />
         </div>
       ),
     },

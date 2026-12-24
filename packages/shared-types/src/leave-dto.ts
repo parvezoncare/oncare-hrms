@@ -22,6 +22,29 @@ export interface LeaveTypeDto {
 
 export type RequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
 
+export type ApprovalKindDto = "LEAVE" | "COMP_OFF" | "ENCASHMENT" | "REGULARIZATION";
+/** Where a request is in its chain of approvers. */
+export interface ApprovalProgressDto {
+  /** Index of the step the request is waiting at (the last step once it is decided). */
+  step: number;
+  steps: { label: string }[];
+  trail: { step: number; name: string; decision: "APPROVE" | "REJECT"; note: string | null; at: string }[];
+}
+export interface ApprovalPolicyDto {
+  kind: ApprovalKindDto;
+  /** True when HR has not set a flow, so the reporting manager alone decides. */
+  isDefault: boolean;
+  steps: { approver: "MANAGER" | "SKIP_LEVEL" | "ROLE"; roleKey: string | null; minDays: number }[];
+}
+export interface NotificationDto {
+  id: string;
+  kind: string;
+  title: string;
+  body: string | null;
+  link: string | null;
+  read: boolean;
+  createdAt: string;
+}
 export interface LeaveBalanceDto {
   leaveType: { id: string; code: string; name: string; paid: boolean; unlimited: boolean; allowHalfDay: boolean; kind: "REGULAR" | "COMP_OFF" | "WFH"; encashable: boolean; maxEncashDays: number };
   /** Leave year, named by the calendar year it starts in. */
@@ -61,6 +84,7 @@ export interface LeaveRequestDto {
   decidedAt: string | null;
   decisionNote: string | null;
   createdAt: string;
+  approval: ApprovalProgressDto;
   /** What the viewer may do with it right now. */
   can: { cancel: boolean; decide: boolean };
 }
@@ -78,6 +102,7 @@ export interface RegularizationDto {
   decidedAt: string | null;
   decisionNote: string | null;
   createdAt: string;
+  approval: ApprovalProgressDto;
   can: { cancel: boolean; decide: boolean };
 }
 
@@ -94,5 +119,6 @@ export interface ApprovalItemDto {
   decidedAt: string | null;
   decisionNote: string | null;
   createdAt: string;
+  approval: ApprovalProgressDto;
   can: { cancel: boolean; decide: boolean };
 }
