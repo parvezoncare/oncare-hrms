@@ -81,8 +81,11 @@ export function openableIds(root: TreeNode | null): string[] {
   return ids;
 }
 
-const LINE = "bg-border-strong";
+const LINE = "bg-primary/25";
 const CARD_W = 180;
+/** One accent per level, so the eye can follow a level across the chart. */
+const LEVEL = ["#7126D9", "#4A2CC4", "#0891B2", "#059669", "#D97706", "#DB2777"];
+const levelColor = (depth: number) => LEVEL[Math.min(Math.max(depth - 1, 0), LEVEL.length - 1)]!;
 
 interface Ctx {
   open: Set<string>;
@@ -90,7 +93,37 @@ interface Ctx {
   focusId: string | null;
 }
 
-function Card({ node, ctx, compact }: { node: TreeNode; ctx: Ctx; compact?: boolean }) {
+/**
+ * A card that leans towards the pointer, with a soft highlight that follows it and the picture
+ * lifted off the surface. Set through CSS variables so moving the mouse does not re-render the chart.
+ */
+function useTilt(max: number) {
+  const ref = useRef<HTMLDivElement>(null);
+  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const el = ref.current;
+    if (!el || e.pointerType !== "mouse" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const r = el.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width;
+    const y = (e.clientY - r.top) / r.height;
+    el.style.setProperty("--rx", `${((0.5 - y) * 2 * max).toFixed(2)}deg`);
+    el.style.setProperty("--ry", `${((x - 0.5) * 2 * max).toFixed(2)}deg`);
+    el.style.setProperty("--mx", `${(x * 100).toFixed(0)}%`);
+    el.style.setProperty("--my", `${(y * 100).toFixed(0)}%`);
+  };
+  const onPointerLeave = () => {
+    const el = ref.current;
+    if (!el) return;
+    for (const k of ["--rx", "--ry"]) el.style.setProperty(k, "0deg");
+    el.style.setProperty("--mx", "50%");
+    el.style.setProperty("--my", "0%");
+  };
+  return { ref, onPointerMove, onPointerLeave };
+}
+
+const RAISED = "shadow-[0_1px_0_rgba(255,255,255,0.9)_inset,0_1px_2px_rgba(40,20,90,0.10),0_8px_18px_-6px_rgba(60,30,130,0.28),0_18px_30px_-12px_rgba(60,30,130,0.20)]";
+
+function Card({ node, ctx, depth, compact }: { node: TreeNode; ctx: Ctx; depth: number; compact?: boolean }) {
+  const tilt = useTilt(compact ? 5 : 7);
   const hasKids = node.children.length > 0;
   const isOpen = ctx.open.has(node.id);
   const below = hasKids ? countBelow(node) : 0;
@@ -99,84 +132,109 @@ function Card({ node, ctx, compact }: { node: TreeNode; ctx: Ctx; compact?: bool
       type="button"
       onClick={() => ctx.toggle(node.id)}
       aria-label={`${isOpen ? "Collapse" : "Expand"} ${node.name}`}
-      className="absolute -bottom-3 left-1/2 z-10 flex h-6 -translate-x-1/2 items-center gap-0.5 rounded-full border border-border-strong bg-surface px-1.5 text-[11px] font-medium tabular-nums text-muted shadow-sm hover:bg-surface-muted hover:text-foreground"
+      className="absolute -bottom-3 left-1/2 z-10 flex h-6 -translate-x-1/2 items-center gap-0.5 rounded-full border border-border-strong bg-gradient-to-b from-white to-surface-muted px-1.5 text-[11px] font-medium tabular-nums text-muted shadow-[0_3px_6px_-1px_rgba(60,30,130,0.35)] transition-transform hover:-translate-y-px hover:text-foreground active:translate-y-0"
     >
       {below}
       <ChevronDown className={cn("size-3 transition-transform", isOpen && "rotate-180")} aria-hidden />
     </button>
   );
+  const stage = "[perspective:700px]";
+  const body = "relative rounded-xl [transform-style:preserve-3d] transition-[transform,box-shadow] duration-150 ease-out [transform:rotateX(var(--rx,0deg))_rotateY(var(--ry,0deg))] will-change-transform";
+  const gloss = <span aria-hidden className="pointer-events-none absolute inset-0 rounded-xl opacity-0 transition-opacity duration-150 group-hover/card:opacity-100" style={{ background: "radial-gradient(180px circle at var(--mx,50%) var(--my,0%), rgba(255,255,255,0.65), transparent 60%)" }} />;
+
   if (node.group) {
+    const isRoot = node.id === ROOT_ID;
     return (
-      <div className={cn("relative flex items-center gap-2 rounded-xl border border-dashed border-border-strong bg-surface-muted/60 px-3 py-2.5", node.id === ROOT_ID && "border-solid bg-primary-soft")} style={{ width: compact ? undefined : CARD_W }}>
-        <Users className="size-4 shrink-0 text-primary" aria-hidden />
-        <div className="min-w-0">
-          <div className="truncate text-[13px] font-semibold">{node.name}</div>
-          <div className="text-[11px] text-subtle">{countBelow(node)} people</div>
+      <div className={cn("group/card", stage)} style={{ width: compact ? undefined : CARD_W }}>
+        <div
+          ref={tilt.ref}
+          onPointerMove={tilt.onPointerMove}
+          onPointerLeave={tilt.onPointerLeave}
+          className={cn(body, "flex items-center gap-2 px-3 py-2.5", isRoot ? "bg-gradient-to-br from-[#8B3DF0] to-[#4A2CC4] text-white shadow-[0_1px_0_rgba(255,255,255,0.35)_inset,0_10px_22px_-6px_rgba(74,44,196,0.7)]" : cn("border border-dashed border-border-strong bg-gradient-to-b from-surface to-surface-muted", RAISED))}
+        >
+          {gloss}
+          <Users className={cn("size-4 shrink-0 [transform:translateZ(14px)]", isRoot ? "text-white" : "text-primary")} aria-hidden />
+          <div className="min-w-0">
+            <div className="truncate text-[13px] font-semibold">{node.name}</div>
+            <div className={cn("text-[11px]", isRoot ? "text-white/80" : "text-subtle")}>{countBelow(node)} people</div>
+          </div>
+          {toggle}
         </div>
-        {toggle}
       </div>
     );
   }
+  const focused = ctx.focusId === node.id;
   return (
-    <div
-      id={`org-node-${node.id}`}
-      className={cn("relative rounded-xl border bg-surface shadow-sm transition-shadow", compact ? "px-2 py-1.5" : "px-2.5 py-2", ctx.focusId === node.id ? "border-primary ring-2 ring-primary/40" : "border-border hover:shadow-md")}
-      style={{ width: compact ? undefined : CARD_W }}
-    >
-      <div className="flex items-center gap-2">
-        <EmployeeAvatar id={node.id} name={node.name} hasPhoto={node.hasPhoto} className={compact ? "size-7 text-[10px]" : "size-9"} />
-        <div className="min-w-0 flex-1">
-          <Link href={`/employees/${node.id}`} className="block truncate text-[13px] font-semibold leading-tight hover:text-primary hover:underline" title={node.name}>
-            {node.name}
-          </Link>
-          <div className="truncate text-[11px] leading-tight text-muted" title={node.designation ?? undefined}>
-            {node.designation ?? "—"}
+    <div id={`org-node-${node.id}`} className={cn("group/card", stage)} style={{ width: compact ? undefined : CARD_W }}>
+      <div
+        ref={tilt.ref}
+        onPointerMove={tilt.onPointerMove}
+        onPointerLeave={tilt.onPointerLeave}
+        className={cn(body, "overflow-visible border bg-gradient-to-b from-surface to-surface-muted/80 hover:-translate-y-0.5", compact ? "px-2 py-1.5" : "px-2.5 py-2", RAISED, focused ? "border-primary ring-2 ring-primary/50" : "border-border")}
+      >
+        <span aria-hidden className="absolute inset-x-3 top-0 h-[3px] rounded-b-full" style={{ background: levelColor(depth) }} />
+        {gloss}
+        <div className="flex items-center gap-2">
+          <span className="rounded-full shadow-[0_4px_8px_-1px_rgba(40,20,90,0.45)] ring-2 ring-white [transform:translateZ(18px)]">
+            <EmployeeAvatar id={node.id} name={node.name} hasPhoto={node.hasPhoto} className={compact ? "size-7 text-[10px]" : "size-9"} />
+          </span>
+          <div className="min-w-0 flex-1 [transform:translateZ(8px)]">
+            <Link href={`/employees/${node.id}`} className="block truncate text-[13px] font-semibold leading-tight hover:text-primary hover:underline" title={node.name}>
+              {node.name}
+            </Link>
+            <div className="truncate text-[11px] leading-tight text-muted" title={node.designation ?? undefined}>
+              {node.designation ?? "—"}
+            </div>
           </div>
         </div>
+        {!compact && (
+          <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-subtle">
+            <span className="truncate" title={[node.department, node.centre].filter(Boolean).join(" · ")}>
+              {[node.department, node.centre].filter(Boolean).join(" · ")}
+            </span>
+            <span className="shrink-0 font-mono">{node.employeeCode}</span>
+          </div>
+        )}
+        {toggle}
       </div>
-      {!compact && (
-        <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-subtle">
-          <span className="truncate" title={[node.department, node.centre].filter(Boolean).join(" · ")}>
-            {[node.department, node.centre].filter(Boolean).join(" · ")}
-          </span>
-          <span className="shrink-0 font-mono">{node.employeeCode}</span>
-        </div>
-      )}
-      {toggle}
     </div>
   );
 }
 
+/** A small dot where a line meets a card, so the joints read as connections. */
+const Dot = ({ className }: { className?: string }) => <span aria-hidden className={cn("absolute z-0 size-1.5 -translate-x-1/2 rounded-full bg-primary/60 shadow-[0_0_0_2px_rgba(255,255,255,0.9)]", className)} />;
+
 /** One person with their team below. People whose team is only single people are stacked down a rail instead of spread across. */
-function Branch({ node, ctx, position }: { node: TreeNode; ctx: Ctx; position: "only" | "first" | "middle" | "last" | "top" }) {
+function Branch({ node, ctx, position, depth }: { node: TreeNode; ctx: Ctx; position: "only" | "first" | "middle" | "last" | "top"; depth: number }) {
   const isOpen = ctx.open.has(node.id) && node.children.length > 0;
   const stack = isOpen && node.children.length >= 3 && node.children.every((c) => c.children.length === 0);
   return (
     <li role="treeitem" aria-expanded={node.children.length ? isOpen : undefined} aria-label={node.name} className={cn("relative flex flex-col items-center px-2", position === "top" ? "pt-0" : "pt-5")} style={stack ? { width: CARD_W + 48 } : undefined}>
       {position !== "top" && (
         <>
-          {position !== "only" && <span aria-hidden className={cn("absolute top-0 h-px", LINE, position === "first" ? "left-1/2 right-0" : position === "last" ? "left-0 right-1/2" : "left-0 right-0")} />}
-          <span aria-hidden className={cn("absolute left-1/2 top-0 h-5 w-px", LINE)} />
+          {position !== "only" && <span aria-hidden className={cn("absolute top-0 h-0.5", LINE, position === "first" ? "left-1/2 right-0" : position === "last" ? "left-0 right-1/2" : "left-0 right-0")} />}
+          <span aria-hidden className={cn("absolute left-1/2 top-0 h-5 w-0.5 -translate-x-1/2", LINE)} />
+          <Dot className="left-1/2 top-[18px]" />
         </>
       )}
-      <Card node={node} ctx={ctx} />
+      <Card node={node} ctx={ctx} depth={depth} />
       {isOpen && !stack && (
         <>
-          <span aria-hidden className={cn("h-5 w-px", LINE)} />
+          <span aria-hidden className={cn("h-5 w-0.5", LINE)} />
           <ul role="group" className="flex items-start">
             {node.children.map((c, i, all) => (
-              <Branch key={c.id} node={c} ctx={ctx} position={all.length === 1 ? "only" : i === 0 ? "first" : i === all.length - 1 ? "last" : "middle"} />
+              <Branch key={c.id} node={c} ctx={ctx} depth={depth + 1} position={all.length === 1 ? "only" : i === 0 ? "first" : i === all.length - 1 ? "last" : "middle"} />
             ))}
           </ul>
         </>
       )}
       {isOpen && stack && (
-        <ul role="group" className="mt-3 w-full pl-4">
+        <ul role="group" className="mt-5 w-full pl-4">
           {node.children.map((c, i, all) => (
-            <li key={c.id} role="treeitem" aria-label={c.name} className="relative pb-2 pl-4">
-              <span aria-hidden className={cn("absolute left-0 top-0 w-px", LINE, i === all.length - 1 ? "h-[22px]" : "h-full")} />
-              <span aria-hidden className={cn("absolute left-0 top-[22px] h-px w-4", LINE)} />
-              <Card node={c} ctx={ctx} compact />
+            <li key={c.id} role="treeitem" aria-label={c.name} className="relative pb-2.5 pl-4">
+              <span aria-hidden className={cn("absolute left-0 top-0 w-0.5", LINE, i === all.length - 1 ? "h-[22px]" : "h-full")} />
+              <span aria-hidden className={cn("absolute left-0 top-[22px] h-0.5 w-4", LINE)} />
+              <Card node={c} ctx={ctx} depth={depth + 1} compact />
             </li>
           ))}
         </ul>
@@ -184,7 +242,6 @@ function Branch({ node, ctx, position }: { node: TreeNode; ctx: Ctx; position: "
     </li>
   );
 }
-
 const ZOOMS = [0.4, 0.5, 0.6, 0.75, 0.9, 1, 1.15, 1.3, 1.5];
 
 export function OrgChartView({ root, open, setOpen }: { root: TreeNode | null; open: Set<string>; setOpen: (next: Set<string>) => void }) {
@@ -318,10 +375,10 @@ export function OrgChartView({ root, open, setOpen }: { root: TreeNode | null; o
           </button>
         </div>
       </div>
-      <div ref={scroller} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} className="max-h-[70vh] min-h-[420px] cursor-grab touch-pan-x touch-pan-y overflow-auto bg-surface-muted/30 active:cursor-grabbing" aria-label="Org chart, drag to move around">
+      <div ref={scroller} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} className="max-h-[72vh] min-h-[460px] cursor-grab touch-pan-x touch-pan-y overflow-auto bg-[radial-gradient(circle_at_1px_1px,rgba(113,38,217,0.14)_1px,transparent_0)] [background-size:22px_22px] active:cursor-grabbing" aria-label="Org chart, drag to move around">
         <div ref={inner} className="mx-auto w-max p-8" style={{ zoom }}>
           <ul role="tree" aria-label="Reporting structure" className="flex justify-center">
-            <Branch node={root} ctx={ctx} position="top" />
+            <Branch node={root} ctx={ctx} position="top" depth={0} />
           </ul>
         </div>
       </div>
