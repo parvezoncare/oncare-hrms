@@ -217,3 +217,20 @@ How a payslip is worked out (`packages/business-rules/src/payroll.ts`):
 - PF: 12% of earned basic, which is capped at 15,000 a month (employer pays the same). ESI: 0.75% of earned gross (employer 3.25%), only when the full monthly gross is at most 21,000, rounded up to the rupee. Professional tax: 200 a month when earned gross is at least 25,000, 300 in February. These are defaults in one object (`DEFAULT_STATUTORY`) and need finance confirmation.
 - Leave encashment is paid at basic divided by 30 per day. Approved, unpaid expense claims are added as reimbursement. Both sit outside the PF, ESI and tax base.
 - A salary that starts on a date applies to the whole month it starts in (no splitting within a month).
+## Performance
+Permissions: `performance:participate` (everyone: own goals and self review), `performance:review` (managers), `performance:manage` (HR Admin and Super Admin: cycles, every review, release).
+| Method | Path | Notes |
+|---|---|---|
+| GET/POST | `/performance/cycles` | manage. List cycles with counts of reviews by stage / create one (`name`, `startDate`, `endDate`), which starts as DRAFT |
+| PUT/DELETE | `/performance/cycles/:id` | manage. Only while DRAFT |
+| POST | `/performance/cycles/:id/launch` | manage. DRAFT becomes ACTIVE and every active person (joined by the end date) gets a review with their reporting manager at that moment. Everyone is notified |
+| POST | `/performance/cycles/:id/release` | manage. Employees can now see the manager's side of completed reviews. Notifies those already completed |
+| POST | `/performance/cycles/:id/close` | manage. ACTIVE becomes CLOSED; no more edits |
+| GET | `/performance/cycles/:id/reviews?status&search&page` | manage. Every review in the cycle |
+| GET | `/performance/me` | The caller's own reviews. The manager's rating is left out until results are released |
+| GET | `/performance/team` | performance:review. Reviews where the caller is the reporting manager, those waiting for them first |
+| GET | `/performance/reviews/:id` | The employee, their manager, or HR. `managerSideVisible: false` and the manager's ratings and comments nulled for the employee until release |
+| POST | `/performance/reviews/:id/goals`; PUT/DELETE `/performance/goals/:id` | `{ title, description?, weight (1-100), progress }`. The employee, their manager or HR, only while the review is SELF_PENDING. At most 10 goals, weights never above 100% |
+| POST | `/performance/reviews/:id/self` | `{ goals: [{ id, selfRating 1-5, selfComment? }], comment? }`. Only the employee. Goals must total exactly 100% and every goal must be rated. Moves the review to MANAGER_PENDING and tells the manager |
+| POST | `/performance/reviews/:id/manager` | `{ goals: [{ id, managerRating 1-5, managerComment? }], rating 1-5, comment }`. The reporting manager or HR, never for oneself. Completes the review; `finalRating` is the goal ratings counted by weight |
+| POST | `/performance/reviews/:id/reopen` | manage. Sends a COMPLETED review back to MANAGER_PENDING (cycle still ACTIVE) |

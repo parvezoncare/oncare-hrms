@@ -22,6 +22,9 @@ import {
   Wallet,
   Banknote,
   FileSpreadsheet,
+  Target,
+  ClipboardCheck,
+  CalendarClock,
   ScrollText,
   Settings,
   ShieldCheck,
@@ -95,6 +98,14 @@ export const NAV: NavGroup[] = [
       { label: "My payslips", href: "/payroll", icon: Banknote, permission: "payroll:view", keywords: ["salary", "pay slip", "payslip", "net pay", "pf", "deductions"], exact: true },
       { label: "Salaries", href: "/payroll/salaries", icon: Wallet, permission: "payroll:manage", keywords: ["ctc", "basic", "hra", "structure", "compensation", "pay"] },
       { label: "Payroll runs", href: "/payroll/runs", icon: FileSpreadsheet, permission: "payroll:manage", keywords: ["run payroll", "process", "month end", "finalize", "pf", "esi", "professional tax", "lop"] },
+    ],
+  },
+  {
+    label: "Performance",
+    items: [
+      { label: "My reviews", href: "/performance", icon: Target, permission: "performance:participate", keywords: ["goals", "kra", "appraisal", "self review", "rating", "okr"], exact: true },
+      { label: "Team reviews", href: "/performance/team", icon: ClipboardCheck, permission: "performance:review", keywords: ["rate", "appraisal", "manager review", "my team"] },
+      { label: "Review cycles", href: "/performance/cycles", icon: CalendarClock, permission: "performance:manage", keywords: ["appraisal cycle", "launch", "release results", "annual review"] },
     ],
   },
   {

@@ -719,3 +719,49 @@ export interface PayslipRow {
   createdAt: Date;
   updatedAt: Date;
 }
+export interface PerformanceCycleRow {
+  id: string;
+  organizationId: string;
+  name: string;
+  startDate: string;
+  endDate: string;
+  status: "DRAFT" | "ACTIVE" | "CLOSED";
+  resultsReleased: boolean;
+  launchedAt: Date | null;
+  createdById: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface PerformanceReviewRow {
+  id: string;
+  organizationId: string;
+  cycleId: string;
+  employeeId: string;
+  managerEmployeeId: string | null;
+  status: "SELF_PENDING" | "MANAGER_PENDING" | "COMPLETED";
+  selfComment: string | null;
+  selfSubmittedAt: Date | null;
+  managerComment: string | null;
+  managerRating: number | null;
+  managerSubmittedAt: Date | null;
+  managerSubmittedById: string | null;
+  finalRating: number | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface PerformanceGoalRow {
+  id: string;
+  organizationId: string;
+  reviewId: string;
+  employeeId: string;
+  title: string;
+  description: string | null;
+  weight: number;
+  progress: number;
+  selfRating: number | null;
+  selfComment: string | null;
+  managerRating: number | null;
+  managerComment: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}

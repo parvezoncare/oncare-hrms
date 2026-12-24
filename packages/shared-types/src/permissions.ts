@@ -59,6 +59,11 @@ export const PERMISSION_CATALOG = {
     "payroll:view": "See your own payslips",
     "payroll:manage": "Set salaries, run payroll and see everyone's pay",
   },
+  performance: {
+    "performance:participate": "Set your own goals and write your self review",
+    "performance:review": "Review the people who report to you",
+    "performance:manage": "Run review cycles, see every review and release results",
+  },
   document: {
     "document:read": "View employee documents",
     "document:upload": "Upload documents for yourself, or for people you manage",

@@ -57,3 +57,10 @@ Approval also depends on the flow set for expenses: a step can be the reporting 
 | Finance Admin | yes | yes |
 | Super Admin | yes | yes |
 HR Admin does not manage payroll because only Finance Admin and Super Admin may see compensation. Change this on the Roles page if your process differs.
+## Performance
+| Role | Own goals and self review | Review the people who report to them | Run cycles, see every review, release results |
+|---|---|---|---|
+| Employee, Finance Admin | yes | – | – |
+| Reporting Manager, Centre Manager, HR Executive | yes | yes | – |
+| HR Admin, Super Admin | yes | yes | yes |
+Whether someone is a person's reviewer comes from the reporting manager on their employment when the cycle starts, not from the role. When a person has no reporting manager, HR reviews them.

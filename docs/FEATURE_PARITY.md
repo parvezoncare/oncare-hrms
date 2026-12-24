@@ -59,7 +59,7 @@ Salary structures, CTC breakup, monthly run with preview and approval, LOP from 
 |---|---|---|---|---|
 | Recruitment / ATS, offers | yes | add-on | yes | Planned |
 | Onboarding and exit, F&F | yes | yes | yes | Probation and confirmation, resignations and HR-started exits with a checklist built. Onboarding tasks and money in the full and final settlement Planned |
-| Performance: goals, appraisal cycles, 360 | yes | add-on | yes | Planned |
+| Performance: goals, appraisal cycles, 360 | yes | add-on | yes | **First version built**: review cycles, weighted goals, self review, manager review, final rating, results released by HR. 360 feedback, calibration, competencies and ratings-linked pay revisions are not built |
 | Learning | yes | - | basic | Planned |
 | Expenses and travel | yes | yes | yes | **Done** (claims with receipts, per-category caps, approval flow, mark paid). Travel requests and advances are not built |
 | Helpdesk / grievance | yes | - | yes | Planned |
@@ -73,5 +73,5 @@ Salary structures, CTC breakup, monthly run with preview and approval, LOP from 
 1. **People foundation**: done except export.
 2. **Attendance, leave, approvals** on the website: done. Next: the **mobile app** for check-in and leave, and the multi-level approval builder.
 3. **Payroll**: first version built (see above); finance review pending.
-4. Recruitment, onboarding/offboarding, expenses, assets, performance, helpdesk, reports.
+4. Recruitment, onboarding checklists, assets, helpdesk, reports.
 5. **Kredily migration** rehearsal using the bulk import built in step 1.

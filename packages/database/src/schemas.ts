@@ -824,3 +824,66 @@ export const payslipSchema = new Schema(
 );
 payslipSchema.index({ runId: 1, employeeId: 1 }, { unique: true });
 payslipSchema.index({ employeeId: 1, month: -1 });
+// ------------------------------------------------------------------ performance
+/** A round of reviews, for example "Annual review 2025-26". DRAFT until launched, then ACTIVE, then CLOSED. */
+export const performanceCycleSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    name: str(),
+    startDate: str(),
+    endDate: str(),
+    status: { ...oneOf(["DRAFT", "ACTIVE", "CLOSED"]), default: "DRAFT" },
+    /** Until HR releases results, employees see only their own goals and self review. */
+    resultsReleased: { type: Boolean, default: false },
+    launchedAt: nullable(Date),
+    createdById: ref(false),
+  },
+  stamped,
+);
+performanceCycleSchema.index({ organizationId: 1, status: 1, startDate: -1 });
+
+export const performanceReviewSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    cycleId: ref(),
+    employeeId: ref(),
+    /** The reporting manager when the cycle was launched. */
+    managerEmployeeId: ref(false),
+    status: { ...oneOf(["SELF_PENDING", "MANAGER_PENDING", "COMPLETED"]), default: "SELF_PENDING" },
+    selfComment: nullable(String),
+    selfSubmittedAt: nullable(Date),
+    managerComment: nullable(String),
+    managerRating: nullable(Number),
+    managerSubmittedAt: nullable(Date),
+    managerSubmittedById: ref(false),
+    /** Goals weighted by the manager's goal ratings, set when the manager submits. */
+    finalRating: nullable(Number),
+  },
+  stamped,
+);
+performanceReviewSchema.index({ cycleId: 1, employeeId: 1 }, { unique: true });
+performanceReviewSchema.index({ managerEmployeeId: 1, status: 1 });
+performanceReviewSchema.index({ employeeId: 1, createdAt: -1 });
+
+export const performanceGoalSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    reviewId: ref(),
+    employeeId: ref(),
+    title: str(),
+    description: nullable(String),
+    /** Whole percent of the review; all goals in a review add up to 100 when the self review is submitted. */
+    weight: { type: Number, required: true },
+    /** How far along the employee says the goal is, 0 to 100. */
+    progress: { type: Number, default: 0 },
+    selfRating: nullable(Number),
+    selfComment: nullable(String),
+    managerRating: nullable(Number),
+    managerComment: nullable(String),
+  },
+  stamped,
+);
+performanceGoalSchema.index({ reviewId: 1, createdAt: 1 });
