@@ -24,7 +24,7 @@ Status: **Done** = built and tested. **Next** = next phase. **Planned** = later.
 | Employee master with history | yes | yes | yes | **Done**: profile, employment history, transfers, archive |
 | Auto employee code | yes | yes | yes | **Done** (ONC001) |
 | Centre / department / post structure | yes | location, dept | company, branch, dept | **Done**, departments per centre, posts per department |
-| Org chart | yes | yes | yes | Built |
+| Org chart | yes | yes | yes | Built, with a spring-animated chart, level-of-detail zoom, minimap and keyboard navigation |
 | Custom fields and forms | yes | limited | yes (no code) | Fields built (text, number, date, dropdown, yes/no; required and restricted); custom forms and sections beyond that Planned |
 | Documents, letters, e-sign | yes | partial | attachments | Documents built (types, upload, verify, expiry flags); letters built (offer, appointment, confirmation, experience, relieving, with editable wording); e-sign Planned |
 | Bulk import/export | yes | yes | yes | Import built (CSV); export next |
