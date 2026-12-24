@@ -22,7 +22,7 @@ export interface LeaveTypeDto {
 
 export type RequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
 
-export type ApprovalKindDto = "LEAVE" | "COMP_OFF" | "ENCASHMENT" | "REGULARIZATION" | "SEPARATION";
+export type ApprovalKindDto = "LEAVE" | "COMP_OFF" | "ENCASHMENT" | "REGULARIZATION" | "SEPARATION" | "EXPENSE";
 /** Where a request is in its chain of approvers. */
 export interface ApprovalProgressDto {
   /** Index of the step the request is waiting at (the last step once it is decided). */
@@ -108,7 +108,7 @@ export interface RegularizationDto {
 
 /** One row of the approvals inbox, whichever kind of request it is. */
 export interface ApprovalItemDto {
-  type: "LEAVE" | "COMP_OFF" | "ENCASHMENT" | "REGULARIZATION" | "SEPARATION";
+  type: "LEAVE" | "COMP_OFF" | "ENCASHMENT" | "REGULARIZATION" | "SEPARATION" | "EXPENSE";
   id: string;
   employee: { id: string; employeeCode: string; name: string; centre: string | null };
   title: string;

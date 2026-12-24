@@ -17,17 +17,18 @@ const KIND: Record<ApprovalKindDto, { title: string; blurb: string; unit: string
   COMP_OFF: { title: "Comp-off claims", blurb: "A claim for a day off in return for working on a weekly off or a holiday.", unit: "days claimed" },
   ENCASHMENT: { title: "Leave encashment", blurb: "A request to turn leave days into pay.", unit: "days to encash" },
   REGULARIZATION: { title: "Attendance corrections", blurb: "Asking for a day to be counted as present or half day.", unit: "days" },
+  EXPENSE: { title: "Expense claims", blurb: "Reimbursement claims with a receipt. After approval, finance marks the claim as paid.", unit: "rupees" },
   SEPARATION: { title: "Resignations", blurb: "An employee giving notice. People who decide leave decide resignations; HR can also end employment directly without this flow.", unit: "days of notice" },
 };
 type Step = ApprovalPolicyDto["steps"][number];
-type Roles = { key: string; name: string; canApprove: { LEAVE: boolean; REGULARIZATION: boolean } }[];
+type Roles = { key: string; name: string; canApprove: { LEAVE: boolean; REGULARIZATION: boolean; EXPENSE: boolean } }[];
 
 function Flow({ policy, roles }: { policy: ApprovalPolicyDto; roles: Roles }) {
   const qc = useQueryClient();
   const [steps, setSteps] = useState<Step[]>(policy.steps);
   useEffect(() => setSteps(policy.steps), [policy]);
   const meta = KIND[policy.kind];
-  const eligible = roles.filter((r) => (policy.kind === "REGULARIZATION" ? r.canApprove.REGULARIZATION : r.canApprove.LEAVE));
+  const eligible = roles.filter((r) => (policy.kind === "REGULARIZATION" ? r.canApprove.REGULARIZATION : policy.kind === "EXPENSE" ? r.canApprove.EXPENSE : r.canApprove.LEAVE));
   const dirty = JSON.stringify(steps) !== JSON.stringify(policy.steps);
 
   const save = useMutation({

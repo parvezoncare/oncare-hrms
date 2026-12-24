@@ -105,6 +105,6 @@ export type RegularizationInput = z.infer<typeof regularizationInputSchema>;
 
 export const approvalsQuerySchema = paginationSchema.extend({
   status: z.enum(requestStatuses).default("PENDING"),
-  type: z.enum(["LEAVE", "REGULARIZATION", "SEPARATION"]).optional(),
+  type: z.enum(["LEAVE", "REGULARIZATION", "SEPARATION", "EXPENSE"]).optional(),
 });
 export type ApprovalsQuery = z.infer<typeof approvalsQuerySchema>;

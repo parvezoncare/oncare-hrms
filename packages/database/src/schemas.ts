@@ -636,7 +636,7 @@ export const approvalPolicySchema = new Schema(
   {
     _id: id,
     organizationId: ref(),
-    kind: { ...oneOf(["LEAVE", "COMP_OFF", "ENCASHMENT", "REGULARIZATION", "SEPARATION"]), required: true },
+    kind: { ...oneOf(["LEAVE", "COMP_OFF", "ENCASHMENT", "REGULARIZATION", "SEPARATION", "EXPENSE"]), required: true },
     steps: { type: [new Schema({ ...approvalStep, /** The step applies only to requests of at least this many days (0 = always). */ minDays: { type: Number, default: 0 } }, { _id: false })], default: [] },
   },
   stamped,
@@ -700,3 +700,48 @@ export const letterTemplateSchema = new Schema(
   stamped,
 );
 letterTemplateSchema.index({ organizationId: 1, key: 1 }, { unique: true });
+
+/** Something an employee can claim back, with an optional ceiling per claim. */
+export const expenseCategorySchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    code: str(),
+    name: str(),
+    /** Most that one claim may be, in paise; null for no ceiling. */
+    maxPerClaimPaise: nullable(Number),
+    requiresReceipt: { type: Boolean, default: true },
+    isActive: { type: Boolean, default: true },
+  },
+  stamped,
+);
+expenseCategorySchema.index({ organizationId: 1, code: 1 }, { unique: true });
+/** An employee's claim for money spent for work. Amounts are kept in paise so they add up exactly. */
+export const expenseClaimSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    employeeId: ref(),
+    centreId: ref(),
+    categoryId: ref(),
+    expenseDate: str(),
+    amountPaise: { type: Number, required: true },
+    description: str(),
+    receiptKey: nullable(String),
+    receiptMime: nullable(String),
+    receiptName: nullable(String),
+    status: { ...oneOf(["PENDING", "APPROVED", "REJECTED", "CANCELLED", "PAID"]), default: "PENDING" },
+    decidedById: ref(false),
+    decidedAt: nullable(Date),
+    decisionNote: nullable(String),
+    steps: { type: [new Schema(approvalStep, { _id: false })], default: [] },
+    step: { type: Number, default: 0 },
+    trail: { type: [new Schema(approvalTrail, { _id: false })], default: [] },
+    paidAt: nullable(Date),
+    paidById: ref(false),
+    paymentReference: nullable(String),
+  },
+  stamped,
+);
+expenseClaimSchema.index({ employeeId: 1, createdAt: -1 });
+expenseClaimSchema.index({ organizationId: 1, status: 1, createdAt: -1 });

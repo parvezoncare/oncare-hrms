@@ -48,6 +48,8 @@ export class Database {
   readonly notification: Repo<T.NotificationRow>;
   readonly separation: Repo<T.SeparationRow>;
   readonly letterTemplate: Repo<T.LetterTemplateRow>;
+  readonly expenseCategory: Repo<T.ExpenseCategoryRow>;
+  readonly expenseClaim: Repo<T.ExpenseClaimRow>;
 
   private readonly repos: Repo<{ id: string }>[];
 
@@ -84,9 +86,11 @@ export class Database {
     this.notification = r("Notification", s.notificationSchema);
     this.separation = r("Separation", s.separationSchema);
     this.letterTemplate = r("LetterTemplate", s.letterTemplateSchema);
+    this.expenseCategory = r("ExpenseCategory", s.expenseCategorySchema);
+    this.expenseClaim = r("ExpenseClaim", s.expenseClaimSchema);
     this.repos = [
       this.organization, this.legalEntity, this.centre, this.department, this.designation, this.user, this.role,
-      this.userRoleAssignment, this.session, this.loginHistory, this.passwordResetToken, this.employee, this.employment, this.auditLog, this.attendanceEvent, this.attendanceDay, this.holiday, this.leaveType, this.leaveLedger, this.leaveRequest, this.regularization, this.shift, this.rosterEntry, this.documentType, this.employeeDocument, this.customField, this.approvalPolicy, this.notification, this.separation, this.letterTemplate,
+      this.userRoleAssignment, this.session, this.loginHistory, this.passwordResetToken, this.employee, this.employment, this.auditLog, this.attendanceEvent, this.attendanceDay, this.holiday, this.leaveType, this.leaveLedger, this.leaveRequest, this.regularization, this.shift, this.rosterEntry, this.documentType, this.employeeDocument, this.customField, this.approvalPolicy, this.notification, this.separation, this.letterTemplate, this.expenseCategory, this.expenseClaim,
     ] as Repo<{ id: string }>[];
   }
 

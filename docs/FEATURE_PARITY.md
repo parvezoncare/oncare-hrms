@@ -61,7 +61,7 @@ Salary structures, CTC breakup, monthly run with preview and approval, LOP from 
 | Onboarding and exit, F&F | yes | yes | yes | Probation and confirmation, resignations and HR-started exits with a checklist built. Onboarding tasks and money in the full and final settlement Planned |
 | Performance: goals, appraisal cycles, 360 | yes | add-on | yes | Planned |
 | Learning | yes | - | basic | Planned |
-| Expenses and travel | yes | yes | yes | Planned |
+| Expenses and travel | yes | yes | yes | **Done** (claims with receipts, per-category caps, approval flow, mark paid). Travel requests and advances are not built |
 | Helpdesk / grievance | yes | - | yes | Planned |
 | Engagement, surveys, recognition | yes | partial | - | Planned |
 | Analytics and scheduled reports | yes | yes | report builder | Planned |

@@ -16,7 +16,7 @@ import { NotificationBell } from "./notification-bell";
 
 function useVisibleNav() {
   const { can } = useAuth();
-  const visible = (i: NavItem) => !i.permission || can(i.permission);
+  const visible = (i: NavItem) => (i.anyOf ? i.anyOf.some((p) => can(p)) : !i.permission || can(i.permission));
   return {
     groups: NAV.map((g) => ({ ...g, items: g.items.filter(visible) })).filter((g) => g.items.length > 0),
     items: ALL_NAV_ITEMS.filter(visible),

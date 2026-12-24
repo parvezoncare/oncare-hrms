@@ -11,9 +11,11 @@ import { toActor, type AuthContext, type RequestMeta } from "../common/auth-cont
 import { EmployeesService } from "../employees/employees.service";
 import { DB, type Db } from "../infra/infra.module";
 
-export const APPROVAL_KINDS: ApprovalKind[] = ["LEAVE", "COMP_OFF", "ENCASHMENT", "REGULARIZATION", "SEPARATION"];
+export const APPROVAL_KINDS: ApprovalKind[] = ["LEAVE", "COMP_OFF", "ENCASHMENT", "REGULARIZATION", "SEPARATION", "EXPENSE"];
+/** Kinds where a person's named leave approver also counts. */
+const NAMED_APPROVER_KINDS: ApprovalKind[] = ["LEAVE", "COMP_OFF", "ENCASHMENT", "SEPARATION"];
 /** The permission that lets someone decide each kind of request. A resignation is decided by the people who approve leave. */
-export const permissionFor = (kind: ApprovalKind): PermissionCode => (kind === "REGULARIZATION" ? "attendance:approve" : "leave:approve");
+export const permissionFor = (kind: ApprovalKind): PermissionCode => (kind === "REGULARIZATION" ? "attendance:approve" : kind === "EXPENSE" ? "expense:approve" : "leave:approve");
 const DEFAULT_STEPS: ApprovalStepRow[] = [{ approver: "MANAGER", roleKey: null }];
 
 /** The part of a request that the approval chain needs. */
@@ -50,7 +52,7 @@ export class ApprovalFlowService {
     const roles = await this.db.role.findMany({ where: { organizationId: auth.organizationId }, orderBy: { name: "asc" } });
     return {
       items: APPROVAL_KINDS.map((k) => this.dto(k, rows.find((r) => r.kind === k) ?? null)),
-      roles: roles.map((r) => ({ key: r.key, name: r.name, canApprove: { LEAVE: r.permissions.includes("leave:approve"), REGULARIZATION: r.permissions.includes("attendance:approve") } })),
+      roles: roles.map((r) => ({ key: r.key, name: r.name, canApprove: { LEAVE: r.permissions.includes("leave:approve"), REGULARIZATION: r.permissions.includes("attendance:approve"), EXPENSE: r.permissions.includes("expense:approve") } })),
     };
   }
 
@@ -107,7 +109,7 @@ export class ApprovalFlowService {
     const ctx = await this.employees.contextFor(employeeId, tx);
     if (step.approver === "SKIP_LEVEL") return !!auth.employeeId && ctx.managerChainIds?.[1] === auth.employeeId;
     if (step.approver === "ROLE") return can(toActor(auth), auth.grants.filter((g) => g.roleKey === step.roleKey), perm, ctx);
-    if (kind !== "REGULARIZATION" && auth.employeeId) {
+    if (NAMED_APPROVER_KINDS.includes(kind) && auth.employeeId) {
       const employee = await this.db.employee.findFirst({ where: { id: employeeId, organizationId: auth.organizationId }, tx });
       if (employee?.leaveApproverId === auth.employeeId) return true;
     }
@@ -131,7 +133,7 @@ export class ApprovalFlowService {
     if (step.approver === "SKIP_LEVEL") return usersOf([(await this.employees.contextFor(employeeId)).managerChainIds?.[1]]);
     const employee = await this.db.employee.findFirst({ where: { id: employeeId, organizationId } });
     const manager = await this.db.employment.findFirst({ where: { employeeId, effectiveTo: null } });
-    const direct = await usersOf([kind !== "REGULARIZATION" ? employee?.leaveApproverId : null, manager?.reportingManagerId]);
+    const direct = await usersOf([NAMED_APPROVER_KINDS.includes(kind) ? employee?.leaveApproverId : null, manager?.reportingManagerId]);
     if (direct.length) return direct;
     // Nobody above them: whoever holds the permission across the whole organization decides.
     const roles = (await this.db.role.findMany({ where: { organizationId } })).filter((r) => r.permissions.includes(perm));

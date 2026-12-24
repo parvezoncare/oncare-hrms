@@ -156,7 +156,7 @@ Planned modules add endpoints in later phases; this file is updated with each.
 | GET | `/notifications?page&pageSize&unread` | The caller's own notifications, newest first. Shown under the bell |
 | GET | `/notifications/unread-count` | `{ unread }`. The web app checks it every minute |
 | POST | `/notifications/:id/read`; `/notifications/read-all` | Only the owner can mark their notifications read |
-| GET | `/approval-flows` | organization:read. The flow for each kind (`LEAVE`, `COMP_OFF`, `ENCASHMENT`, `REGULARIZATION`) and the roles that can be chosen. `isDefault: true` means the reporting manager alone decides |
+| GET | `/approval-flows` | organization:read. The flow for each kind (`LEAVE`, `COMP_OFF`, `ENCASHMENT`, `REGULARIZATION`, `SEPARATION`, `EXPENSE`) and the roles that can be chosen. `isDefault: true` means the reporting manager alone decides |
 | PUT | `/approval-flows/:kind` `{ steps: [{ approver: MANAGER or SKIP_LEVEL or ROLE, roleKey?, minDays }] }` | organization:manage. Up to 5 steps; step 1 must apply to every request; a ROLE step needs a role that holds the approve permission for that kind. An empty list restores the default. Audited |
 
 How a request moves: when it is made it copies the steps of the flow that apply to its size (`minDays`) and that someone can carry out (a skip-level step is dropped when the person's manager has no manager). Each decision is recorded in the request's trail. Approving a step that is not the last passes the request on and tells the next approvers; rejecting at any step ends it. Leave, comp-off, encashment and attendance correction responses carry `approval: { step, steps: [{ label }], trail }`. The manager step is decided by anyone whose access covers the person (or their named leave approver), except through a role that decides a later step. The inbox (`GET /approvals?status=PENDING`) lists only what is waiting at a step the caller decides.
@@ -180,3 +180,18 @@ Notifications are created when a request is made or passed on (to the people who
 | GET | `/letters/templates` | organization:read. The five letters (OFFER, APPOINTMENT, CONFIRMATION, EXPERIENCE, RELIEVING) with their wording and the names that can be used in double braces |
 | PUT/DELETE | `/letters/templates/:key` | organization:manage. Reword a letter (unknown placeholders are refused), or go back to the standard wording |
 | GET | `/letters/employees/:id/:key` | employee:update over the person. The letter with their details filled in, as paragraphs. The web app prints it on the letterhead |
+## Expenses
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/expenses/categories?page&pageSize&isActive` | expense:claim or expense:manage. The standard set (Travel, Food with a 1,500 cap, Stay, Phone with a 1,000 cap, Supplies, Other with a 500 cap and no receipt needed) is created the first time anyone asks |
+| POST | `/expenses/categories` `{ code, name, maxPerClaim?, requiresReceipt }` | expense:manage. Duplicate code is refused (409) |
+| PUT | `/expenses/categories/:id` | expense:manage. Code cannot change |
+| PATCH | `/expenses/categories/:id/active` `{ isActive }` | expense:manage. Existing claims are kept |
+| GET | `/expenses/me?status&page&pageSize` | expense:claim. The caller's own claims |
+| POST | `/expenses` | expense:claim. Multipart form: `categoryId`, `expenseDate`, `amount` (rupees, at most 2 decimals), `description`, and an optional file `receipt` (PDF, JPEG, PNG or WebP up to 5 MB, checked by content, not by name). Over the category cap: 409 `OVER_LIMIT`. Missing receipt where required: 422. Goes through the EXPENSE approval flow |
+| GET | `/expenses?status&page&pageSize` | expense:manage, within the caller's scope. All claims |
+| GET | `/expenses/:id/receipt` | The claimant, an approver, or expense:manage within scope. Always sent as a download |
+| POST | `/expenses/:id/decision` `{ decision, note? }` | expense:approve, through the approval flow, never your own claim. In the flow, "at least" for a step is in rupees |
+| POST | `/expenses/:id/cancel` | The claimant, while it waits |
+| POST | `/expenses/:id/pay` `{ reference? }` | expense:manage. Only an APPROVED claim; it becomes PAID. Payroll later picks up approved claims |
+Claims also appear in `GET /approvals` with type `EXPENSE`. Amounts are stored in paise and returned in rupees.

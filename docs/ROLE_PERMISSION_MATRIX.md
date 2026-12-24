@@ -38,3 +38,14 @@ Rules worth knowing:
 Nobody can approve their own leave or correction, or verify their own document, whatever they hold. Custom fields: `custom_field:manage` is held by Super Admin and HR Admin; anyone who can read employees sees the fields, and fields marked restricted need `employee:read_sensitive`.
 
 `attendance:punch` needs the login to be linked to an employee record. When a release adds permissions to a built-in role, the API adds exactly those to existing roles on start (it remembers what it already offered), and never restores one an administrator removed. The Hospital login roles created from the HIMS roles (Doctor, Nurse and so on) start with `employee:read` and `attendance:punch` (view own profile, punch in and out); the Super Admin adds anything more in Roles and permissions.
+
+## Expenses
+| Role | Claim | Approve | Manage (categories, mark paid) |
+|---|---|---|---|
+| Employee | yes | – | – |
+| HR Executive | yes | – | – |
+| Reporting Manager | – | yes (their team) | – |
+| Centre Manager | yes | yes (their centre) | – |
+| Finance Admin | yes | yes | yes |
+| HR Admin, Super Admin | yes | yes | yes |
+Approval also depends on the flow set for expenses: a step can be the reporting manager, the manager's manager, or anyone holding a role that has `expense:approve`.

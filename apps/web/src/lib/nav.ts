@@ -18,6 +18,8 @@ import {
   DoorOpen,
   Hourglass,
   Mail,
+  Receipt,
+  Wallet,
   ScrollText,
   Settings,
   ShieldCheck,
@@ -34,6 +36,8 @@ export interface NavItem {
   icon: LucideIcon;
   /** Item is shown only to users holding this permission somewhere. The API still enforces it. */
   permission?: PermissionCode;
+  /** Shown when the user holds any one of these (use instead of permission). */
+  anyOf?: PermissionCode[];
   keywords?: string[];
   /** Highlight only on this exact path (a parent page whose children have their own entries). */
   exact?: boolean;
@@ -70,9 +74,17 @@ export const NAV: NavGroup[] = [
     items: [
       { label: "My leave", href: "/leave", icon: CalendarRange, permission: "leave:apply", keywords: ["apply", "balance", "casual", "sick", "vacation", "time off"], exact: true },
       { label: "My resignation", href: "/exit", icon: DoorOpen, permission: "leave:apply", keywords: ["resign", "notice", "leaving", "quit"] },
-      { label: "Approvals", href: "/approvals", icon: CheckCheck, permission: "leave:approve", keywords: ["approve", "reject", "requests", "inbox", "regularize"] },
+      { label: "Approvals", href: "/approvals", icon: CheckCheck, anyOf: ["leave:approve", "attendance:approve", "expense:approve"], keywords: ["approve", "reject", "requests", "inbox", "regularize"] },
       { label: "Leave balances", href: "/leave/balances", icon: Scale, permission: "leave:manage", keywords: ["adjust", "opening balance", "credit"] },
       { label: "Leave types", href: "/leave/types", icon: CalendarRange, permission: "leave:manage", keywords: ["policy", "quota", "accrual", "carry forward"] },
+    ],
+  },
+  {
+    label: "Expenses",
+    items: [
+      { label: "My expenses", href: "/expenses", icon: Receipt, permission: "expense:claim", keywords: ["reimbursement", "claim", "bill", "receipt", "travel", "food"], exact: true },
+      { label: "Pay claims", href: "/expenses/manage", icon: Wallet, permission: "expense:manage", keywords: ["finance", "reimburse", "paid", "payment", "all claims"] },
+      { label: "Expense categories", href: "/admin/expense-categories", icon: Receipt, permission: "expense:manage", keywords: ["limit", "cap", "receipt required", "types"] },
     ],
   },
   {

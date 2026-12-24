@@ -31,7 +31,7 @@ export default function DashboardPage() {
   const { user, can } = useAuth();
   const canSeeOrg = can("organization:read");
   const summary = useQuery({ queryKey: ["setup-summary"], queryFn: () => api.organization.setupSummary(), enabled: canSeeOrg });
-  const approvals = useQuery({ queryKey: ["approvals", "summary"], queryFn: () => api.approvals.summary(), enabled: can("leave:approve") || can("attendance:approve"), refetchInterval: 120_000 });
+  const approvals = useQuery({ queryKey: ["approvals", "summary"], queryFn: () => api.approvals.summary(), enabled: can("leave:approve") || can("attendance:approve") || can("expense:approve"), refetchInterval: 120_000 });
   const pending = approvals.data?.pending ?? 0;
   const firstName = user.displayName.split(" ")[0];
   const stats = STATS.filter((s) => can(s.permission));

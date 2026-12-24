@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { paginationSchema } from "./common";
 
-export const approvalKinds = ["LEAVE", "COMP_OFF", "ENCASHMENT", "REGULARIZATION", "SEPARATION"] as const;
+export const approvalKinds = ["LEAVE", "COMP_OFF", "ENCASHMENT", "REGULARIZATION", "SEPARATION", "EXPENSE"] as const;
 export const MAX_APPROVAL_STEPS = 5;
 
 /**
@@ -16,7 +16,8 @@ export const approvalPolicyInputSchema = z
         z.object({
           approver: z.enum(["MANAGER", "SKIP_LEVEL", "ROLE"]),
           roleKey: z.string().trim().max(60).nullish().transform((v) => v || null),
-          minDays: z.coerce.number().min(0).max(365).multipleOf(0.5, "Use whole or half days").default(0),
+          /** Days for leave and the like; rupees for expense claims. */
+          minDays: z.coerce.number().min(0).max(10_000_000).default(0),
         }),
       )
       .max(MAX_APPROVAL_STEPS, `At most ${MAX_APPROVAL_STEPS} steps`),

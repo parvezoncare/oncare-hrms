@@ -26,13 +26,14 @@ function DecisionDialog({ item, decision, onClose }: { item: ApprovalItemDto; de
   const save = useMutation({
     mutationFn: async (v: { note: string }) => {
       const body = { decision, note: v.note };
-      await (item.type === "REGULARIZATION" ? api.regularizations.decide(item.id, body) : item.type === "SEPARATION" ? api.separations.decide(item.id, body) : api.leave.decide(item.id, body));
+      await (item.type === "REGULARIZATION" ? api.regularizations.decide(item.id, body) : item.type === "SEPARATION" ? api.separations.decide(item.id, body) : item.type === "EXPENSE" ? api.expenses.decide(item.id, body) : api.leave.decide(item.id, body));
     },
     onSuccess: () => {
       toast.success(decision === "APPROVE" ? "Approved" : "Rejected");
       void qc.invalidateQueries({ queryKey: ["approvals"] });
       void qc.invalidateQueries({ queryKey: ["leave"] });
       void qc.invalidateQueries({ queryKey: ["attendance"] });
+      void qc.invalidateQueries({ queryKey: ["expenses"] });
       onClose();
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -162,7 +163,7 @@ export default function ApprovalsPage() {
 
   return (
     <>
-      <PageHeader title="Approvals" description="Leave requests and attendance corrections from the people you manage." />
+      <PageHeader title="Approvals" description="Leave, attendance corrections, resignations and expense claims from the people you manage." />
       <Card>
         <div className="flex flex-wrap items-center gap-3 border-b border-border p-4">
           <div className="flex gap-1" role="group" aria-label="Status">
@@ -185,7 +186,8 @@ export default function ApprovalsPage() {
             <option value="">Everything</option>
             <option value="LEAVE">Leave, comp-off and encashment</option>
             <option value="REGULARIZATION">Attendance corrections</option>
-              <option value="SEPARATION">Resignations</option>
+            <option value="SEPARATION">Resignations</option>
+            <option value="EXPENSE">Expense claims</option>
           </Select>
         </div>
         {list.isError ? (
@@ -201,7 +203,7 @@ export default function ApprovalsPage() {
             pageSize={PAGE_SIZE}
             total={list.data?.total}
             onPageChange={setPageNo}
-            empty={<DefaultEmpty title={status === "PENDING" ? "Nothing is waiting for you" : "Nothing here"} description={status === "PENDING" ? "New leave requests and attendance corrections from your team show up here." : "No requests with this status."} />}
+            empty={<DefaultEmpty title={status === "PENDING" ? "Nothing is waiting for you" : "Nothing here"} description={status === "PENDING" ? "New requests from your team show up here." : "No requests with this status."} />}
           />
         )}
       </Card>
