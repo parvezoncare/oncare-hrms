@@ -11,6 +11,6 @@ import { RegularizationService } from "./regularization.service";
   imports: [ApprovalFlowModule, EmployeesModule, HolidaysModule, ShiftsModule],
   controllers: [AttendanceController],
   providers: [AttendanceService, RegularizationService],
-  exports: [RegularizationService],
+  exports: [RegularizationService, AttendanceService],
 })
 export class AttendanceModule {}

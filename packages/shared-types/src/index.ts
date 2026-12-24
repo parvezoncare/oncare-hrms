@@ -9,3 +9,4 @@ export * from "./leave-dto";
 export * from "./document-dto";
 export * from "./lifecycle-dto";
 export * from "./expense-dto";
+export * from "./payroll-dto";

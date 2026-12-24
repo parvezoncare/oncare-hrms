@@ -62,7 +62,7 @@ Legend: **Tested** = automated tests pass. **Built, untested** = code exists, no
 
 - Export of employees.
 
-- **Payroll** and statutory rules engine (needs a finance reviewer).
+
 - **Mobile app** (`apps/mobile` is an empty placeholder).
 - Recruitment, onboarding checklists, assets, performance, helpdesk, engagement, reports, AI assistant, Kredily migration centre, notifications beyond email.
 - Role-specific dashboards for managers and employees (after the Super Admin and HR screens).
@@ -78,5 +78,6 @@ See `docs/FEATURE_PARITY.md` for the Darwinbox / Kredily / Frappe HR comparison 
 5. Payroll will not be marked production-ready without independent statutory and financial validation.
 6. The code is in git (github.com/parvezoncare/oncare-hrms). No production deployment or real employee import has been performed.
 - Approvals can have several steps per kind of request (Administration > Approval flows). Approvers and requesters are notified under the bell and by email.
-- Expenses: employees claim with a receipt (My expenses), approvers decide in Approvals through a flow set in Administration > Approval flows (the step threshold is in rupees), finance marks approved claims as paid (Expenses > Pay claims), and HR manages categories and caps (Administration > Expense categories). Approved claims are not yet picked up by payroll, which is not built.
+- Payroll (first version): Payroll > Salaries sets each person's monthly pay; Payroll > Payroll runs works out a month (loss of pay from attendance, PF, ESI, professional tax, encashment, expense reimbursement), lets finance adjust a payslip, then makes it final. Employees read and print payslips under Payroll > My payslips. TDS, arrears, mid-month salary changes, loans, bonus and full and final settlement are not built, and the statutory rates need a finance reviewer.
+- Expenses: employees claim with a receipt (My expenses), approvers decide in Approvals through a flow set in Administration > Approval flows (the step threshold is in rupees), finance marks approved claims as paid (Expenses > Pay claims), and HR manages categories and caps (Administration > Expense categories). Approved claims are picked up by payroll and marked paid when the month is made final.
 - Employee lifecycle: probation list with confirm or extend, resignations through the approval flow, HR-started exits with a checklist and a closing step that ends the person's post and sign-in, and printable letters whose wording HR can change (Administration > Letter templates).

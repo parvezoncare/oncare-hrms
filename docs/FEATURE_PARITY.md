@@ -49,7 +49,7 @@ Leave types and policies by category and location, accrual, carry-forward, encas
 
 ## Payroll (India)
 
-Salary structures, CTC breakup, monthly run with preview and approval, LOP from attendance, arrears and revisions, PF, ESI, Professional Tax, TDS with regime choice and declarations, payslips, bank advice, Form 16 data, loans and advances, bonus and incentives, gratuity, full and final settlement. Darwinbox and Kredily cover these natively; Frappe HR through India localisation. **Planned** (Phase 6), with a finance reviewer. Employee records already collect the identity and bank fields payroll needs.
+Salary structures, CTC breakup, monthly run with preview and approval, LOP from attendance, arrears and revisions, PF, ESI, Professional Tax, TDS with regime choice and declarations, payslips, bank advice, Form 16 data, loans and advances, bonus and incentives, gratuity, full and final settlement. Darwinbox and Kredily cover these natively; Frappe HR through India localisation. **First version built**: a salary structure per person (basic, house rent, other, with history), a monthly run that takes loss of pay from attendance and unpaid leave, pays approved leave encashments and approved expense claims, and works out PF, ESI and professional tax (Karnataka). A draft run can be recalculated and adjusted by hand (days not paid, a bonus, tax deducted at source); making it final locks it, pays the expense claims and gives employees their payslips. Export to CSV for the bank. **Not built**: TDS calculation (HR types the amount as an adjustment), arrears and back-dated revisions, mid-month salary changes, loans and advances, bonus and gratuity, full and final settlement, Form 16, other states' professional tax. The statutory figures need a finance reviewer before real use.
 
 **Hospital-specific gaps in all three products** (to design for): 24x7 rotating shifts and night allowance; visiting consultants and per-visit doctor pay with different TDS treatment; clinical licence and registration expiry reminders; a possible link with the Oncare HIMS.
 
@@ -72,6 +72,6 @@ Salary structures, CTC breakup, monthly run with preview and approval, LOP from 
 
 1. **People foundation**: done except export.
 2. **Attendance, leave, approvals** on the website: done. Next: the **mobile app** for check-in and leave, and the multi-level approval builder.
-3. **Payroll** with a finance reviewer.
+3. **Payroll**: first version built (see above); finance review pending.
 4. Recruitment, onboarding/offboarding, expenses, assets, performance, helpdesk, reports.
 5. **Kredily migration** rehearsal using the bulk import built in step 1.

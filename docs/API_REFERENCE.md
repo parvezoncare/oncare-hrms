@@ -195,3 +195,25 @@ Notifications are created when a request is made or passed on (to the people who
 | POST | `/expenses/:id/cancel` | The claimant, while it waits |
 | POST | `/expenses/:id/pay` `{ reference? }` | expense:manage. Only an APPROVED claim; it becomes PAID. Payroll later picks up approved claims |
 Claims also appear in `GET /approvals` with type `EXPENSE`. Amounts are stored in paise and returned in rupees.
+## Payroll
+Permissions: `payroll:manage` (Finance Admin and Super Admin) for everything except the employee's own payslips, which need `payroll:view`. Money in requests and responses is in rupees; it is stored in paise.
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/payroll/salaries?search&missing&page&pageSize` | payroll:manage. Active people with the monthly gross in force today (`gross: null` when none) |
+| GET | `/payroll/salaries/:employeeId` | The structure in force and the history |
+| PUT | `/payroll/salaries/:employeeId` `{ effectiveFrom, basic, hra, other, pfApplicable, esiApplicable, ptApplicable, note? }` | A new row from that date (same date replaces). Refused (409 `PAYROLL_LOCKED`) if it starts in or before a final month |
+| GET | `/payroll/runs` | Runs, newest first, with totals |
+| POST | `/payroll/runs` `{ month: "YYYY-MM" }` | Creates a DRAFT run and calculates it. Not for a future month; one run per month (409 `RUN_EXISTS`). Returns the run, its payslips and the people left out (`skipped`) |
+| GET | `/payroll/runs/:id` | The run, payslips and `skipped` |
+| POST | `/payroll/runs/:id/calculate` | Recalculates a draft. Adjustments and days-not-paid typed by hand are kept |
+| PUT | `/payroll/payslips/:id/adjustments` `{ lopDays?, adjustments: [{ kind: ADD or DEDUCT, label, amount }] }` | Draft only. `lopDays` replaces what attendance says (blank to go back) |
+| POST | `/payroll/runs/:id/finalize` | Locks the run. Refused when someone would be paid less than nothing (`NEGATIVE_NET`) or when claims or encashments changed since the last calculation (`RUN_STALE`). Marks the included expense claims PAID (reference `Payroll YYYY-MM`), marks the encashments as paid, notifies employees |
+| DELETE | `/payroll/runs/:id` | Draft only |
+| GET | `/payroll/runs/:id/export` | CSV download. The account number is in full only for people who may see identity details, otherwise the last four digits |
+| GET | `/payroll/me` | payroll:view. The caller's own payslips from final runs |
+| GET | `/payroll/payslips/:id` | The employee (final runs only) or payroll:manage |
+How a payslip is worked out (`packages/business-rules/src/payroll.ts`):
+- Days not paid = absences + half of each half day + unpaid leave + days before joining or after the last working day. Each earning is paid for the paid days of the month.
+- PF: 12% of earned basic, which is capped at 15,000 a month (employer pays the same). ESI: 0.75% of earned gross (employer 3.25%), only when the full monthly gross is at most 21,000, rounded up to the rupee. Professional tax: 200 a month when earned gross is at least 25,000, 300 in February. These are defaults in one object (`DEFAULT_STATUTORY`) and need finance confirmation.
+- Leave encashment is paid at basic divided by 30 per day. Approved, unpaid expense claims are added as reimbursement. Both sit outside the PF, ESI and tax base.
+- A salary that starts on a date applies to the whole month it starts in (no splitting within a month).

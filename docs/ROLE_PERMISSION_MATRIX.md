@@ -49,3 +49,11 @@ Nobody can approve their own leave or correction, or verify their own document, 
 | Finance Admin | yes | yes | yes |
 | HR Admin, Super Admin | yes | yes | yes |
 Approval also depends on the flow set for expenses: a step can be the reporting manager, the manager's manager, or anyone holding a role that has `expense:approve`.
+## Payroll
+| Role | See own payslips | Set salaries, run payroll, export |
+|---|---|---|
+| Employee, HR Executive, Reporting Manager, Centre Manager | yes | – |
+| HR Admin | yes | – |
+| Finance Admin | yes | yes |
+| Super Admin | yes | yes |
+HR Admin does not manage payroll because only Finance Admin and Super Admin may see compensation. Change this on the Roles page if your process differs.

@@ -510,6 +510,8 @@ export const leaveRequestSchema = new Schema(
     steps: { type: [new Schema(approvalStep, { _id: false })], default: [] },
     step: { type: Number, default: 0 },
     trail: { type: [new Schema(approvalTrail, { _id: false })], default: [] },
+    /** The payroll month that paid this encashment, once finalized. */
+    payrollMonth: nullable(String),
   },
   stamped,
 );
@@ -745,3 +747,80 @@ export const expenseClaimSchema = new Schema(
 );
 expenseClaimSchema.index({ employeeId: 1, createdAt: -1 });
 expenseClaimSchema.index({ organizationId: 1, status: 1, createdAt: -1 });
+
+// ------------------------------------------------------------------ payroll
+/** A person's monthly pay terms from a date. A new row replaces the old one from its start date; old rows stay as history. */
+export const salaryStructureSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    employeeId: ref(),
+    effectiveFrom: str(),
+    basicPaise: { type: Number, required: true },
+    hraPaise: { type: Number, required: true },
+    otherPaise: { type: Number, required: true },
+    pfApplicable: { type: Boolean, default: false },
+    esiApplicable: { type: Boolean, default: false },
+    ptApplicable: { type: Boolean, default: false },
+    note: nullable(String),
+    createdById: ref(false),
+  },
+  stamped,
+);
+salaryStructureSchema.index({ employeeId: 1, effectiveFrom: -1 }, { unique: true });
+salaryStructureSchema.index({ organizationId: 1 });
+
+const payLine = { code: str(), label: str(), paise: { type: Number, required: true } };
+const earningLine = { code: str(), label: str(), fullPaise: { type: Number, required: true }, earnedPaise: { type: Number, required: true } };
+const adjustmentLine = { kind: oneOf(["ADD", "DEDUCT"]), label: str(), paise: { type: Number, required: true } };
+
+/** One month's payroll. DRAFT can be recalculated; FINALIZED is locked and visible to employees. */
+export const payrollRunSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    month: str(),
+    status: { ...oneOf(["DRAFT", "FINALIZED"]), default: "DRAFT" },
+    calculatedAt: nullable(Date),
+    finalizedAt: nullable(Date),
+    finalizedById: ref(false),
+    createdById: ref(false),
+  },
+  stamped,
+);
+payrollRunSchema.index({ organizationId: 1, month: 1 }, { unique: true });
+
+export const payslipSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    runId: ref(),
+    employeeId: ref(),
+    centreId: nullable(String),
+    month: str(),
+    monthDays: { type: Number, required: true },
+    paidDays: { type: Number, required: true },
+    /** Days not paid: what attendance says, unless HR typed another number. */
+    lopDays: { type: Number, required: true },
+    lopAuto: { type: Number, required: true },
+    lopOverride: nullable(Number),
+    earnings: { type: [new Schema(earningLine, { _id: false })], default: [] },
+    earnedGrossPaise: { type: Number, required: true },
+    additions: { type: [new Schema(payLine, { _id: false })], default: [] },
+    deductions: { type: [new Schema(payLine, { _id: false })], default: [] },
+    employer: { type: [new Schema(payLine, { _id: false })], default: [] },
+    grossPaise: { type: Number, required: true },
+    totalDeductionsPaise: { type: Number, required: true },
+    netPaise: { type: Number, required: true },
+    /** Typed in by HR on a draft; kept when the run is recalculated. */
+    adjustments: { type: [new Schema(adjustmentLine, { _id: false })], default: [] },
+    /** Approved expense claims included as reimbursement; marked PAID when the run is finalized. */
+    expenseClaimIds: { type: [String], default: [] },
+    /** Approved leave encashments paid in this payslip; marked with the month when the run is finalized. */
+    encashmentRequestIds: { type: [String], default: [] },
+    warnings: { type: [String], default: [] },
+  },
+  stamped,
+);
+payslipSchema.index({ runId: 1, employeeId: 1 }, { unique: true });
+payslipSchema.index({ employeeId: 1, month: -1 });

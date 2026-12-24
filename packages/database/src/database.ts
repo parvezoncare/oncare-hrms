@@ -50,6 +50,9 @@ export class Database {
   readonly letterTemplate: Repo<T.LetterTemplateRow>;
   readonly expenseCategory: Repo<T.ExpenseCategoryRow>;
   readonly expenseClaim: Repo<T.ExpenseClaimRow>;
+  readonly salaryStructure: Repo<T.SalaryStructureRow>;
+  readonly payrollRun: Repo<T.PayrollRunRow>;
+  readonly payslip: Repo<T.PayslipRow>;
 
   private readonly repos: Repo<{ id: string }>[];
 
@@ -88,9 +91,12 @@ export class Database {
     this.letterTemplate = r("LetterTemplate", s.letterTemplateSchema);
     this.expenseCategory = r("ExpenseCategory", s.expenseCategorySchema);
     this.expenseClaim = r("ExpenseClaim", s.expenseClaimSchema);
+    this.salaryStructure = r("SalaryStructure", s.salaryStructureSchema);
+    this.payrollRun = r("PayrollRun", s.payrollRunSchema);
+    this.payslip = r("Payslip", s.payslipSchema);
     this.repos = [
       this.organization, this.legalEntity, this.centre, this.department, this.designation, this.user, this.role,
-      this.userRoleAssignment, this.session, this.loginHistory, this.passwordResetToken, this.employee, this.employment, this.auditLog, this.attendanceEvent, this.attendanceDay, this.holiday, this.leaveType, this.leaveLedger, this.leaveRequest, this.regularization, this.shift, this.rosterEntry, this.documentType, this.employeeDocument, this.customField, this.approvalPolicy, this.notification, this.separation, this.letterTemplate, this.expenseCategory, this.expenseClaim,
+      this.userRoleAssignment, this.session, this.loginHistory, this.passwordResetToken, this.employee, this.employment, this.auditLog, this.attendanceEvent, this.attendanceDay, this.holiday, this.leaveType, this.leaveLedger, this.leaveRequest, this.regularization, this.shift, this.rosterEntry, this.documentType, this.employeeDocument, this.customField, this.approvalPolicy, this.notification, this.separation, this.letterTemplate, this.expenseCategory, this.expenseClaim, this.salaryStructure, this.payrollRun, this.payslip,
     ] as Repo<{ id: string }>[];
   }
 

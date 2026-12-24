@@ -20,6 +20,8 @@ import {
   Mail,
   Receipt,
   Wallet,
+  Banknote,
+  FileSpreadsheet,
   ScrollText,
   Settings,
   ShieldCheck,
@@ -85,6 +87,14 @@ export const NAV: NavGroup[] = [
       { label: "My expenses", href: "/expenses", icon: Receipt, permission: "expense:claim", keywords: ["reimbursement", "claim", "bill", "receipt", "travel", "food"], exact: true },
       { label: "Pay claims", href: "/expenses/manage", icon: Wallet, permission: "expense:manage", keywords: ["finance", "reimburse", "paid", "payment", "all claims"] },
       { label: "Expense categories", href: "/admin/expense-categories", icon: Receipt, permission: "expense:manage", keywords: ["limit", "cap", "receipt required", "types"] },
+    ],
+  },
+  {
+    label: "Payroll",
+    items: [
+      { label: "My payslips", href: "/payroll", icon: Banknote, permission: "payroll:view", keywords: ["salary", "pay slip", "payslip", "net pay", "pf", "deductions"], exact: true },
+      { label: "Salaries", href: "/payroll/salaries", icon: Wallet, permission: "payroll:manage", keywords: ["ctc", "basic", "hra", "structure", "compensation", "pay"] },
+      { label: "Payroll runs", href: "/payroll/runs", icon: FileSpreadsheet, permission: "payroll:manage", keywords: ["run payroll", "process", "month end", "finalize", "pf", "esi", "professional tax", "lop"] },
     ],
   },
   {

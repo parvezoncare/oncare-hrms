@@ -55,6 +55,10 @@ export const PERMISSION_CATALOG = {
     "expense:approve": "Approve or reject expense claims",
     "expense:manage": "Set up expense categories and mark claims as paid",
   },
+  payroll: {
+    "payroll:view": "See your own payslips",
+    "payroll:manage": "Set salaries, run payroll and see everyone's pay",
+  },
   document: {
     "document:read": "View employee documents",
     "document:upload": "Upload documents for yourself, or for people you manage",

@@ -534,6 +534,8 @@ export interface LeaveRequestRow {
   steps: ApprovalStepRow[];
   step: number;
   trail: ApprovalTrailRow[];
+  /** The payroll month that paid this encashment, once finalized. */
+  payrollMonth: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -647,6 +649,73 @@ export interface CustomFieldRow {
   helpText: string | null;
   sortOrder: number;
   isActive: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface SalaryStructureRow {
+  id: string;
+  organizationId: string;
+  employeeId: string;
+  effectiveFrom: string;
+  basicPaise: number;
+  hraPaise: number;
+  otherPaise: number;
+  pfApplicable: boolean;
+  esiApplicable: boolean;
+  ptApplicable: boolean;
+  note: string | null;
+  createdById: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface PayLineRow {
+  code: string;
+  label: string;
+  paise: number;
+}
+export interface EarningLineRow {
+  code: string;
+  label: string;
+  fullPaise: number;
+  earnedPaise: number;
+}
+export interface PayrollRunRow {
+  id: string;
+  organizationId: string;
+  month: string;
+  status: "DRAFT" | "FINALIZED";
+  calculatedAt: Date | null;
+  finalizedAt: Date | null;
+  finalizedById: string | null;
+  createdById: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface PayslipRow {
+  id: string;
+  organizationId: string;
+  runId: string;
+  employeeId: string;
+  centreId: string | null;
+  month: string;
+  monthDays: number;
+  paidDays: number;
+  lopDays: number;
+  lopAuto: number;
+  lopOverride: number | null;
+  earnings: EarningLineRow[];
+  earnedGrossPaise: number;
+  additions: PayLineRow[];
+  deductions: PayLineRow[];
+  employer: PayLineRow[];
+  grossPaise: number;
+  totalDeductionsPaise: number;
+  netPaise: number;
+  adjustments: { kind: "ADD" | "DEDUCT"; label: string; paise: number }[];
+  expenseClaimIds: string[];
+  encashmentRequestIds: string[];
+  warnings: string[];
   createdAt: Date;
   updatedAt: Date;
 }

@@ -278,7 +278,26 @@ export class AttendanceService {
     return { month, employee: { id: employee.id, employeeCode: employee.employeeCode, name: `${employee.firstName} ${employee.lastName}` }, days, summary };
   }
 
-  async myMonth(auth: AuthContext, month = this.currentMonth()) {
+  /**
+   * Days payroll does not pay for in a month: absences, half days and unpaid leave, counted up to
+   * `until` when given (the last working day of someone who left). Callers must check who is asking.
+   */
+  async lossOfPay(employeeId: string, month: string, until?: string): Promise<{ absent: number; halfDays: number; unpaidLeave: number }> {
+    const m = await this.monthFor(employeeId, month);
+    const days = until ? m.days.filter((d) => d.date <= until) : m.days;
+    let unpaidLeave = 0;
+    const onLeave = days.filter((d) => d.status === "LEAVE");
+    if (onLeave.length > 0) {
+      const { from, to } = monthRange(month);
+      const leaves = await this.db.leaveRequest.findMany({ where: { employeeId, status: "APPROVED", kind: "LEAVE", fromDate: { $lte: to }, toDate: { $gte: from } } });
+      const types = new Map((leaves.length ? await this.db.leaveType.findMany({ where: { id: { $in: [...new Set(leaves.map((l) => l.leaveTypeId))] } } }) : []).map((t) => [t.id, t]));
+      for (const d of onLeave) {
+        const l = leaves.find((x) => x.fromDate <= d.date && d.date <= x.toDate);
+        if (l && types.get(l.leaveTypeId)?.paid === false) unpaidLeave += l.halfDay ? 0.5 : 1;
+      }
+    }
+    return { absent: days.filter((d) => d.status === "ABSENT").length, halfDays: days.filter((d) => d.status === "HALF_DAY").length, unpaidLeave };
+  }  async myMonth(auth: AuthContext, month = this.currentMonth()) {
     if (!auth.employeeId) throw AppError.conflict("NO_EMPLOYEE_PROFILE", "Your login is not linked to an employee record.");
     return this.monthFor(auth.employeeId, month);
   }
