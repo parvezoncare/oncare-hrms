@@ -95,6 +95,37 @@ describe("punching", () => {
     expect(res.body.centre.geofence).toBe(false);
   });
 
+  it("keeps the place a phone reports and shows where the day's first in and last out were made", async () => {
+    const p = await person("c1");
+    const inRes = await punch(p.token, { ...SITE, accuracy: 10, place: "  MG Road, Bengaluru  ", source: "MOBILE" });
+    expect(inRes.status).toBe(200);
+    expect(inRes.body.events[0]).toMatchObject({ type: "IN", source: "MOBILE", placeName: "MG Road, Bengaluru" });
+    await age(p.employeeId, 3600);
+    // The punch-out sends no place name: the history falls back to the centre's name, because it was inside the geofence.
+    const outRes = await punch(p.token, { ...SITE, accuracy: 10, source: "MOBILE" });
+    expect(outRes.status).toBe(200);
+    expect(outRes.body.events[1]).toMatchObject({ type: "OUT", placeName: null });
+
+    const date = inRes.body.date as string;
+    const month = await ctx.http().get(api(`/attendance/me?month=${date.slice(0, 7)}`)).set(bearer(p.token));
+    const day = month.body.days.find((d: { date: string }) => d.date === date);
+    expect(day.inPlace).toMatchObject({ label: "MG Road, Bengaluru", latitude: SITE.latitude, longitude: SITE.longitude, withinGeofence: true });
+    expect(day.outPlace).toMatchObject({ label: "Centre One", distanceM: 0, withinGeofence: true });
+    // A day with no punches has no places.
+    const empty = month.body.days.find((d: { date: string; firstIn: string | null }) => d.date !== date && d.firstIn === null);
+    expect(empty.inPlace).toBeNull();
+    expect(empty.outPlace).toBeNull();
+  });
+
+  it("does not store a place name without a position, and cuts nothing silently", async () => {
+    const p = await person("c2");
+    const res = await punch(p.token, { place: "Somewhere" });
+    expect(res.status).toBe(200);
+    expect(res.body.events[0].placeName).toBeNull();
+    const q = await person("c2");
+    expect((await punch(q.token, { ...SITE, place: "x".repeat(161) })).status).toBe(422);
+  });
+
   it("ignores an accidental double tap", async () => {
     const p = await person("c2");
     expect((await punch(p.token, {})).status).toBe(200);

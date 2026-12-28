@@ -2,12 +2,13 @@ import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
+import type { AttendanceDayDto, PunchPlaceDto } from "@peopleos/shared-types";
 import { clock, minutesText, monthLabel, shiftMonth, todayIst } from "@/lib/format";
 import { tap } from "@/lib/haptics";
 import { api, errorMessage } from "@/lib/session";
-import { Badge, Body, Card, Empty, ErrorBox, Loading, Screen } from "@/ui/kit";
+import { Badge, Card, Empty, ErrorBox, Loading, Screen } from "@/ui/kit";
 import { Text } from "@/ui/text";
-import { colors, radius } from "@/ui/theme";
+import { colors, radius, shadow } from "@/ui/theme";
 
 const LABEL: Record<string, { label: string; tone: "success" | "danger" | "info" | "warning" | "neutral" }> = {
   PRESENT: { label: "Present", tone: "success" },
@@ -43,6 +44,61 @@ function Arrow({ name, disabled, onPress, label }: { name: "chevron-back" | "che
   );
 }
 
+function placeText(p: PunchPlaceDto | null | undefined): string | null {
+  if (!p) return null;
+  return p.label ?? `${p.latitude?.toFixed(4)}, ${p.longitude?.toFixed(4)}`;
+}
+
+/** One line: an arrow, the time, and where it was. The place shortens with an ellipsis instead of wrapping. */
+function PunchLine({ kind, at, place, open }: { kind: "in" | "out"; at: string | null; place: string | null; open?: boolean }) {
+  const tone = kind === "in" ? colors.success : colors.danger;
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+      <Ionicons name={kind === "in" ? "arrow-down-circle" : "arrow-up-circle"} size={16} color={tone} />
+      <Text style={{ fontSize: 13, fontWeight: "600", color: colors.navyDeep, minWidth: 76 }}>{at ? clock(at) : open ? "still in" : "-"}</Text>
+      {place ? (
+        <>
+          <Ionicons name="location-outline" size={13} color={colors.subtle} />
+          <Text numberOfLines={1} style={{ flex: 1, fontSize: 12, color: colors.muted }}>
+            {place}
+          </Text>
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+function DayCard({ d }: { d: AttendanceDayDto }) {
+  const l = d.status ? LABEL[d.status] : undefined;
+  const dt = new Date(`${d.date}T00:00:00Z`);
+  const hasPunch = !!d.firstIn;
+  const manual = d.source === "MANUAL";
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, paddingVertical: 10, paddingHorizontal: 12, ...shadow }}>
+      <View style={{ width: 44, height: 50, borderRadius: radius.md, backgroundColor: colors.lavender, alignItems: "center", justifyContent: "center" }}>
+        <Text style={{ fontSize: 18, fontWeight: "800", color: colors.navyDeep, lineHeight: 22 }}>{dt.getUTCDate()}</Text>
+        <Text style={{ fontSize: 11, color: colors.primary, fontWeight: "600" }}>{WEEKDAY[dt.getUTCDay()]}</Text>
+      </View>
+      <View style={{ flex: 1, gap: 5 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+          {l ? <Badge tone={l.tone}>{d.label && d.status !== "PRESENT" ? d.label : l.label}</Badge> : <View />}
+          {hasPunch ? (
+            <Text style={{ fontSize: 12, color: colors.muted, fontWeight: "500" }}>
+              {minutesText(d.workedMinutes)}
+              {d.late ? ` · late ${d.lateMinutes} m` : ""}
+            </Text>
+          ) : null}
+        </View>
+        {hasPunch ? (
+          <>
+            <PunchLine kind="in" at={d.firstIn} place={manual ? "Added by HR" : placeText(d.inPlace)} />
+            <PunchLine kind="out" at={d.lastOut} open={d.open} place={manual ? null : placeText(d.outPlace)} />
+          </>
+        ) : null}
+      </View>
+    </View>
+  );
+}
 export default function AttendanceScreen() {
   const current = todayIst().slice(0, 7);
   const [month, setMonth] = useState(current);
@@ -75,28 +131,11 @@ export default function AttendanceScreen() {
           <Empty icon="calendar-outline" title="No attendance yet" text="Days you punch in show up here." />
         </Card>
       ) : (
-        <Card style={{ paddingVertical: 6, gap: 0 }}>
-          {days.map((d, i) => {
-            const l = d.status ? LABEL[d.status] : undefined;
-            const dt = new Date(`${d.date}T00:00:00Z`);
-            return (
-              <View key={d.date} style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 12, borderBottomWidth: i === days.length - 1 ? 0 : 1, borderBottomColor: colors.border }}>
-                <View style={{ width: 46, height: 52, borderRadius: radius.md, backgroundColor: colors.lavender, alignItems: "center", justifyContent: "center" }}>
-                  <Text style={{ fontSize: 18, fontWeight: "800", color: colors.navyDeep, lineHeight: 22 }}>{dt.getUTCDate()}</Text>
-                  <Text style={{ fontSize: 11, color: colors.primary, fontWeight: "600" }}>{WEEKDAY[dt.getUTCDay()]}</Text>
-                </View>
-                <View style={{ flex: 1, gap: 4 }}>
-                  {l ? <Badge tone={l.tone}>{d.label && d.status !== "PRESENT" ? d.label : l.label}</Badge> : null}
-                  {d.firstIn ? (
-                    <Body muted small>
-                      {`${clock(d.firstIn)} to ${d.open ? "still in" : clock(d.lastOut)} · ${minutesText(d.workedMinutes)}${d.late ? ` · late ${d.lateMinutes} min` : ""}`}
-                    </Body>
-                  ) : null}
-                </View>
-              </View>
-            );
-          })}
-        </Card>
+        <View style={{ gap: 10 }}>
+          {days.map((d) => (
+            <DayCard key={d.date} d={d} />
+          ))}
+        </View>
       )}
     </Screen>
   );

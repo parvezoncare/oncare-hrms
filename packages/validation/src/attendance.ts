@@ -12,6 +12,16 @@ export const punchSchema = z.object({
   longitude: z.number().min(-180).max(180).nullish(),
   /** Reported accuracy of the position, in metres. */
   accuracy: z.number().min(0).max(100_000).nullish(),
+  /**
+   * A readable name for the spot ("MG Road, Bengaluru"), looked up on the phone from the position.
+   * It is shown beside the punch in the history. The coordinates, not this text, are what counts.
+   */
+  place: z
+    .string()
+    .trim()
+    .max(160)
+    .nullish()
+    .transform((v) => v || null),
   source: z.enum(["WEB", "MOBILE"]).default("WEB"),
   /** A small JPEG as a data URL, for centres that require a selfie with each punch. */
   selfie: z

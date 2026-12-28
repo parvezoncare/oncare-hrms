@@ -94,8 +94,8 @@ The same import runs from the command line: `pnpm --filter @peopleos/api import:
 ## Attendance
 | Method | Path | Permission |
 |---|---|---|
-| POST | `/attendance/punch` `{ latitude?, longitude?, accuracy?, source }` | attendance:punch. The server picks IN or OUT and uses its own clock. At a centre with coordinates the position is required and must be within the centre's radius (`OUTSIDE_GEOFENCE`, `LOCATION_REQUIRED`, `LOCATION_INACCURATE`); a second punch within 30 seconds is refused (`TOO_SOON`) |
-| GET | `/attendance/me/today`, `/attendance/me?month=YYYY-MM` | attendance:punch (your own employee record) |
+| POST | `/attendance/punch` `{ latitude?, longitude?, accuracy?, place?, source }` | attendance:punch. `place` is a readable name (160 characters at most) that the phone looked up for the position; it is saved only when a position is sent. The server picks IN or OUT and uses its own clock. At a centre with coordinates the position is required and must be within the centre's radius (`OUTSIDE_GEOFENCE`, `LOCATION_REQUIRED`, `LOCATION_INACCURATE`); a second punch within 30 seconds is refused (`TOO_SOON`) |
+| GET | `/attendance/me/today`, `/attendance/me?month=YYYY-MM` | attendance:punch (your own employee record). The month view also gives each day `inPlace` and `outPlace` (`label`, `latitude`, `longitude`, `distanceM`, `withinGeofence`) for the first punch-in and the last punch-out; `label` is the phone's `place`, else the centre's name when the punch was inside its geofence. Today's punches carry `placeName`. |
 | GET | `/attendance/team?date&centreId&status&search&page&pageSize` | attendance:read (scoped): the daily roster with counts |
 | GET | `/attendance/employees/:id?month=` | attendance:read over that employee (404 otherwise) |
 | PUT | `/attendance/employees/:id/days/:date` `{ status, inTime?, outTime?, reason }` | attendance:manage over that employee. Reason is required and audited |

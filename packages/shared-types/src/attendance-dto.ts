@@ -18,6 +18,21 @@ export interface AttendanceDayDto {
   lateMinutes: number;
   source: "AUTO" | "MANUAL" | null;
   manualReason: string | null;
+  /** Where the first punch-in of the day was made. Only on a person's own month, and only when a position was sent. */
+  inPlace?: PunchPlaceDto | null;
+  /** Where the last punch-out of the day was made. Same rules as `inPlace`. */
+  outPlace?: PunchPlaceDto | null;
+}
+
+/** Where a punch was made. */
+export interface PunchPlaceDto {
+  /** A readable name: what the phone looked up, else the centre's name when the punch was inside its geofence. */
+  label: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  /** Metres from the centre, when the centre has a position. */
+  distanceM: number | null;
+  withinGeofence: boolean | null;
 }
 
 export interface AttendanceSummaryDto {
@@ -46,6 +61,8 @@ export interface PunchEventDto {
   withinGeofence: boolean | null;
   distanceM: number | null;
   hasSelfie: boolean;
+  /** The readable place the phone reported for this punch, if any. */
+  placeName: string | null;
 }
 
 export interface AttendanceTodayDto {

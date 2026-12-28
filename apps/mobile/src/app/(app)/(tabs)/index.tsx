@@ -65,9 +65,10 @@ export default function HomeScreen() {
     mutationFn: async () => {
       setProblem(null);
       const centre = t?.centre;
-      const body: { latitude?: number; longitude?: number; accuracy?: number | null; selfie?: string; source: "MOBILE" } = { source: "MOBILE" };
-      // Only ask for what this centre needs: where you are, and a selfie.
-      if (centre?.geofence) Object.assign(body, await currentPosition());
+      const body: { latitude?: number; longitude?: number; accuracy?: number | null; place?: string | null; selfie?: string; source: "MOBILE" } = { source: "MOBILE" };
+      // A punch from the app always carries where you are, so the history can show the place.
+      // A selfie is taken only where the centre asks for one.
+      Object.assign(body, await currentPosition());
       if (centre?.requireSelfie) body.selfie = await takeSelfie();
       return api.attendance.punch(body);
     },
@@ -153,9 +154,9 @@ export default function HomeScreen() {
           </View>
 
           <PunchButton out={t.nextAction !== "IN"} loading={punch.isPending} onPress={() => punch.mutate()} />
-          {t.centre?.geofence || t.centre?.requireSelfie ? (
+          {t.centre ? (
             <Text style={{ fontSize: 12, color: colors.subtle, textAlign: "center", lineHeight: 17 }}>
-              {[t.centre.geofence ? `You must be within ${t.centre.radiusM} m of the centre` : null, t.centre.requireSelfie ? "a selfie is taken" : null].filter(Boolean).join(", ")}.
+              {[t.centre.geofence ? `You must be within ${t.centre.radiusM} m of the centre` : "Your location is saved with each punch", t.centre.requireSelfie ? "a selfie is taken" : null].filter(Boolean).join(", ")}.
             </Text>
           ) : null}
           {problem ? <ErrorBox message={problem} /> : null}
@@ -178,7 +179,7 @@ export default function HomeScreen() {
                 <View style={{ flex: 1, flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 14 }}>
                   <View style={{ gap: 2 }}>
                     <Text style={{ color: colors.navyDeep, fontWeight: "600", fontSize: 15 }}>{e.type === "IN" ? "Punched in" : "Punched out"}</Text>
-                    {e.withinGeofence === false ? <Text style={{ color: colors.warning, fontSize: 12 }}>Away from centre</Text> : null}
+                    {e.withinGeofence === false ? <Text style={{ color: colors.warning, fontSize: 12 }}>Away from centre</Text> : e.placeName ? <Text numberOfLines={1} style={{ color: colors.subtle, fontSize: 12 }}>{e.placeName}</Text> : null}
                   </View>
                   <Text style={{ color: colors.muted, fontSize: 14, fontWeight: "500" }}>{clock(e.at)}</Text>
                 </View>

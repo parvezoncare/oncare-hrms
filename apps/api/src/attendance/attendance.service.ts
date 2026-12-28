@@ -16,6 +16,7 @@ import type {
   AttendanceMonthDto,
   AttendanceSummaryDto,
   AttendanceTodayDto,
+  PunchPlaceDto,
   RosterStatus,
   TeamAttendanceDto,
   TeamAttendanceRowDto,
@@ -172,6 +173,7 @@ export class AttendanceService {
           accuracyM: input.accuracy ?? null,
           distanceM,
           withinGeofence: within,
+          placeName: hasPosition ? (input.place ?? null) : null,
         },
         tx,
       });
@@ -188,7 +190,7 @@ export class AttendanceService {
   async eventsFor(auth: AuthContext, employeeId: string, date: string) {
     await this.assertCanSee(auth, employeeId);
     const events = await this.db.attendanceEvent.findMany({ where: { employeeId, date }, orderBy: { at: "asc" } });
-    return { date, items: events.map((e) => ({ id: e.id, type: e.type, at: e.at.toISOString(), source: e.source, withinGeofence: e.withinGeofence, distanceM: e.distanceM, hasSelfie: !!e.selfieKey, note: e.note })) };
+    return { date, items: events.map((e) => ({ id: e.id, type: e.type, at: e.at.toISOString(), source: e.source, withinGeofence: e.withinGeofence, distanceM: e.distanceM, hasSelfie: !!e.selfieKey, placeName: e.placeName ?? null, note: e.note })) };
   }
 
   /** The selfie bytes of one punch, for the person themselves or someone with attendance:read over them. */
@@ -220,7 +222,7 @@ export class AttendanceService {
       employeeLinked: true,
       nextAction: events.length && events[events.length - 1]!.type === "IN" ? "OUT" : "IN",
       day: day ? dayDto(date, day, null) : null,
-      events: events.map((e: AttendanceEventRow) => ({ id: e.id, type: e.type, at: e.at.toISOString(), source: e.source, withinGeofence: e.withinGeofence, distanceM: e.distanceM, hasSelfie: !!e.selfieKey })),
+      events: events.map((e: AttendanceEventRow) => ({ id: e.id, type: e.type, at: e.at.toISOString(), source: e.source, withinGeofence: e.withinGeofence, distanceM: e.distanceM, hasSelfie: !!e.selfieKey, placeName: e.placeName ?? null })),
       centre: { id: centre.id, name: centre.name, geofence: centre.latitude !== null && centre.longitude !== null, radiusM: centre.geofenceRadiusM, workStart: centre.workStart, workEnd: centre.workEnd, requireSelfie: centre.requireSelfie },
     };
   }
@@ -299,7 +301,33 @@ export class AttendanceService {
     return { absent: days.filter((d) => d.status === "ABSENT").length, halfDays: days.filter((d) => d.status === "HALF_DAY").length, unpaidLeave };
   }  async myMonth(auth: AuthContext, month = this.currentMonth()) {
     if (!auth.employeeId) throw AppError.conflict("NO_EMPLOYEE_PROFILE", "Your login is not linked to an employee record.");
-    return this.monthFor(auth.employeeId, month);
+    const m = await this.monthFor(auth.employeeId, month);
+    return this.withPlaces(m, auth.employeeId);
+  }
+
+  /**
+   * Adds, to each day of a person's own month, where the first punch-in and the last punch-out were made.
+   * The place is the name the phone looked up, else the centre's name when the punch was inside its geofence.
+   */
+  private async withPlaces(m: AttendanceMonthDto, employeeId: string): Promise<AttendanceMonthDto> {
+    const { from, to } = monthRange(m.month);
+    const [events, centre] = await Promise.all([
+      this.db.attendanceEvent.findMany({ where: { employeeId, date: { $gte: from, $lte: to } }, orderBy: [{ at: "asc" }, { id: "asc" }] }),
+      this.centreOfEmployee(employeeId),
+    ]);
+    const place = (e: AttendanceEventRow | undefined): PunchPlaceDto | null => {
+      if (!e || e.latitude === null || e.longitude === null) return null;
+      return { label: e.placeName ?? (e.withinGeofence && centre ? centre.name : null), latitude: e.latitude, longitude: e.longitude, distanceM: e.distanceM, withinGeofence: e.withinGeofence };
+    };
+    const byDate = new Map<string, AttendanceEventRow[]>();
+    for (const e of events) byDate.set(e.date, [...(byDate.get(e.date) ?? []), e]);
+    return {
+      ...m,
+      days: m.days.map((d) => {
+        const list = byDate.get(d.date) ?? [];
+        return { ...d, inPlace: place(list.find((e) => e.type === "IN")), outPlace: place([...list].reverse().find((e) => e.type === "OUT")) };
+      }),
+    };
   }
 
   /** Someone else's month: needs attendance:read over that employee (404 otherwise). */

@@ -318,7 +318,7 @@ export function createEndpoints(c: ApiClient) {
       remove: (id: string) => c.delete<void>(`/holidays/${id}`),
     },
     attendance: {
-      punch: (body: { latitude?: number | null; longitude?: number | null; accuracy?: number | null; source?: "WEB" | "MOBILE"; selfie?: string | null }) => c.post<AttendanceTodayDto>("/attendance/punch", body),
+      punch: (body: { latitude?: number | null; longitude?: number | null; accuracy?: number | null; place?: string | null; source?: "WEB" | "MOBILE"; selfie?: string | null }) => c.post<AttendanceTodayDto>("/attendance/punch", body),
       today: () => c.get<AttendanceTodayDto>("/attendance/me/today"),
       events: (id: string, date: string) => c.get<{ date: string; items: AttendanceEventDto[] }>(`/attendance/employees/${id}/events`, { date }),
       me: (q?: Query) => c.get<AttendanceMonthDto>("/attendance/me", q),

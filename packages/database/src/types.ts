@@ -414,6 +414,8 @@ export interface AttendanceEventRow {
   /** Distance from the centre in metres, when both positions are known. */
   distanceM: number | null;
   withinGeofence: boolean | null;
+  /** A readable name for the spot, looked up on the phone ("MG Road, Bengaluru"). Informational only. */
+  placeName: string | null;
   /** Storage key of the selfie taken at the punch (centres that require one). */
   selfieKey: string | null;
   /** Who entered a manual punch. */

@@ -6,16 +6,36 @@ export interface Position {
   latitude: number;
   longitude: number;
   accuracy: number | null;
+  /** A readable name for the spot ("MG Road, Bengaluru"), when the phone could look one up. */
+  place: string | null;
+}
+
+/**
+ * Turns a position into a short street-level name using the phone's own geocoder. It needs
+ * network, so it gives up after a few seconds: the punch must never wait on it.
+ */
+export async function placeName(latitude: number, longitude: number): Promise<string | null> {
+  try {
+    const found = await Promise.race([Location.reverseGeocodeAsync({ latitude, longitude }), new Promise<null>((r) => setTimeout(() => r(null), 4000))]);
+    const a = found?.[0];
+    if (!a) return null;
+    const parts = [a.street ?? a.name, a.district ?? a.subregion, a.city].filter((p): p is string => !!p && p.trim() !== "");
+    const unique = parts.filter((p, i) => parts.indexOf(p) === i).slice(0, 3);
+    return unique.length ? unique.join(", ").slice(0, 160) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Where the phone is now. Asks permission the first time. The error text is meant to be shown as it is. */
 export async function currentPosition(): Promise<Position> {
   const perm = await Location.requestForegroundPermissionsAsync();
-  if (perm.status !== "granted") throw new Error("Allow location for this app in your phone's settings. Your centre checks that you are there when you punch.");
+  if (perm.status !== "granted") throw new Error("Allow location for this app in your phone's settings. Your attendance is saved with the place you punch from.");
   if (!(await Location.hasServicesEnabledAsync())) throw new Error("Turn on location on your phone, then try again.");
   try {
     const p = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-    return { latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy ?? null };
+    const { latitude, longitude } = p.coords;
+    return { latitude, longitude, accuracy: p.coords.accuracy ?? null, place: await placeName(latitude, longitude) };
   } catch {
     throw new Error("Could not find where you are. Move to a place with a clear sky or a better signal, then try again.");
   }

@@ -383,6 +383,7 @@ export const attendanceEventSchema = new Schema(
     accuracyM: nullable(Number),
     distanceM: nullable(Number),
     withinGeofence: nullable(Boolean),
+    placeName: nullable(String),
     selfieKey: nullable(String),
     createdById: ref(false),
     note: nullable(String),
