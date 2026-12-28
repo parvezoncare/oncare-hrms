@@ -1,7 +1,11 @@
-import { forwardRef, type ComponentRef, type ReactNode } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from "react-native";
+import { forwardRef, type ComponentProps, type ComponentRef, type ReactNode } from "react";
+import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
+import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, radius, space } from "./theme";
+import { colors, gradient, radius, shadow, space } from "./theme";
+
+export type IconName = ComponentProps<typeof Ionicons>["name"];
 
 /** A scrolling page with the standard padding. Pull down to refresh when `onRefresh` is given. */
 export function Screen({ children, onRefresh, refreshing, padded = true, keyboard = false }: { children: ReactNode; onRefresh?: () => void; refreshing?: boolean; padded?: boolean; keyboard?: boolean }) {
@@ -120,11 +124,13 @@ export function Choice<T extends string>({ label, value, options, onChange }: { 
   );
 }
 
-export function Row({ label, value, onPress }: { label: string; value?: ReactNode; onPress?: () => void }) {
+export function Row({ label, value, onPress, icon }: { label: string; value?: ReactNode; onPress?: () => void; icon?: IconName }) {
   const content = (
     <View style={styles.row}>
-      <Text style={{ color: colors.text, fontSize: 14, flexShrink: 1 }}>{label}</Text>
+      {icon ? <IconTile name={icon} /> : null}
+      <Text style={{ color: colors.text, fontSize: 15, flexShrink: 1, flexGrow: 1 }}>{label}</Text>
       {typeof value === "string" || typeof value === "number" ? <Text style={{ color: colors.muted, fontSize: 14 }}>{value}</Text> : value}
+      {onPress ? <Ionicons name="chevron-forward" size={18} color={colors.subtle} /> : null}
     </View>
   );
   return onPress ? (
@@ -136,9 +142,12 @@ export function Row({ label, value, onPress }: { label: string; value?: ReactNod
   );
 }
 
-export function Empty({ title, text }: { title: string; text?: string }) {
+export function Empty({ title, text, icon = "file-tray-outline" }: { title: string; text?: string; icon?: IconName }) {
   return (
     <View style={{ alignItems: "center", padding: space.xl, gap: 6 }}>
+      <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: colors.lavender, alignItems: "center", justifyContent: "center", marginBottom: 4 }}>
+        <Ionicons name={icon} size={24} color={colors.primary} />
+      </View>
       <Text style={{ color: colors.text, fontWeight: "600", fontSize: 15 }}>{title}</Text>
       {text ? <Text style={{ color: colors.muted, fontSize: 13, textAlign: "center" }}>{text}</Text> : null}
     </View>
@@ -164,14 +173,59 @@ export function ErrorBox({ message, onRetry }: { message: string; onRetry?: () =
   );
 }
 
+/** The official Oncare logo (purple and navy on transparent, so it needs a light surface). */
+export function BrandLogo({ height = 32 }: { height?: number }) {
+  return <Image source={require("../../assets/brand/logo.png")} accessibilityLabel="Oncare Cancer Care Centre" style={{ height, width: height * (810 / 227) }} resizeMode="contain" />;
+}
+/** The logo on a white rounded tile, for use on the purple gradient. */
+export function LogoTile({ height = 26 }: { height?: number }) {
+  return (
+    <View style={{ backgroundColor: "#FFFFFF", borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6 }}>
+      <BrandLogo height={height} />
+    </View>
+  );
+}
+/** A rounded lavender square holding a purple icon. */
+export function IconTile({ name, size = 36 }: { name: IconName; size?: number }) {
+  return (
+    <View style={{ width: size, height: size, borderRadius: 12, backgroundColor: colors.lavender, alignItems: "center", justifyContent: "center" }}>
+      <Ionicons name={name} size={size * 0.54} color={colors.primary} />
+    </View>
+  );
+}
+/** Initials on a purple disc. */
+export function Avatar({ name, size = 48 }: { name: string; size?: number }) {
+  const initials =
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((p) => p[0]!.toUpperCase())
+      .join("") || "?";
+  return (
+    <LinearGradient {...gradient} style={{ width: size, height: size, borderRadius: size / 2, alignItems: "center", justifyContent: "center" }}>
+      <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: size * 0.38 }}>{initials}</Text>
+    </LinearGradient>
+  );
+}
+/** A purple gradient block. Put greetings and key numbers on it. */
+export function Hero({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  return (
+    <LinearGradient {...gradient} style={[{ borderRadius: radius.lg + 4, padding: space.lg + 2, gap: space.sm, overflow: "hidden" }, style]}>
+      <View pointerEvents="none" style={{ position: "absolute", right: -40, top: -50, width: 160, height: 160, borderRadius: 80, backgroundColor: "rgba(255,255,255,0.08)" }} />
+      <View pointerEvents="none" style={{ position: "absolute", right: 30, bottom: -60, width: 110, height: 110, borderRadius: 55, backgroundColor: "rgba(255,255,255,0.06)" }} />
+      {children}
+    </LinearGradient>
+  );
+}
 export function Divider() {
   return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.border }} />;
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: 22, fontWeight: "700", color: colors.text },
+  title: { fontSize: 24, fontWeight: "800", color: colors.navyDeep, letterSpacing: -0.3 },
   sub: { fontSize: 13, color: colors.muted },
-  card: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: space.lg, gap: space.sm },
+  card: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: space.lg, gap: space.sm, ...shadow },
   section: { fontSize: 12, fontWeight: "700", color: colors.subtle, textTransform: "uppercase", letterSpacing: 0.8, marginTop: space.sm },
   button: { borderRadius: radius.md, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   label: { fontSize: 13, fontWeight: "600", color: colors.text },

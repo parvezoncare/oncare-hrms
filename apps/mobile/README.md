@@ -45,3 +45,8 @@ Set `EXPO_PUBLIC_API_URL` to the real API in the build profile. The app ids are 
 ## Not built yet
 
 Push notifications (the bell list is there, but nothing wakes the phone), biometric unlock, offline use, attendance corrections, comp-off and encashment requests, expense claims with a receipt photo, the org chart, and a "forgot password" flow in the app (use the website or ask HR).
+
+## Look and feel
+
+The app uses the official Oncare logo (ssets/brand/logo.png) and the same purple (#7126D9) and navy (#272F82) as the website. Headers and the home banner use the purple-to-navy gradient from src/ui/theme.ts. App icons in ssets/ are made from the ribbon mark of the logo. Screens are built from the parts in src/ui/kit.tsx, so a change there restyles every screen.
+

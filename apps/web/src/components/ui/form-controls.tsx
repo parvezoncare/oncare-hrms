@@ -48,7 +48,7 @@ export function Field({
 }) {
   return (
     <div className={cn("space-y-1.5", className)}>
-      <Label htmlFor={htmlFor} className={required ? "after:ml-0.5 after:text-danger after:content-['*']" : undefined}>
+      <Label htmlFor={htmlFor} className={cn("block", required && "after:ml-0.5 after:text-danger after:content-['*']")}>
         {label}
       </Label>
       {children}

@@ -4,7 +4,7 @@ import { Alert, Text, View } from "react-native";
 import { useAuth } from "@/lib/auth";
 import { API_URL } from "@/lib/config";
 import { api } from "@/lib/session";
-import { Badge, Body, Button, Card, Row, Screen, SectionLabel, Title } from "@/ui/kit";
+import { Avatar, Badge, Body, Button, Card, Row, Screen, SectionLabel } from "@/ui/kit";
 import { colors } from "@/ui/theme";
 
 export default function MoreScreen() {
@@ -13,18 +13,20 @@ export default function MoreScreen() {
   const n = unread.data?.unread ?? 0;
   return (
     <Screen>
-      <Title>More</Title>
-      <Card style={{ gap: 2 }}>
-        <Text style={{ fontSize: 17, fontWeight: "700", color: colors.text }}>{user?.displayName}</Text>
-        <Body muted>{user?.email}</Body>
+      <Card style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+        <Avatar name={user?.displayName ?? "?"} size={56} />
+        <View style={{ gap: 2, flexShrink: 1 }}>
+          <Text style={{ fontSize: 18, fontWeight: "800", color: colors.navyDeep }}>{user?.displayName}</Text>
+          <Body muted>{user?.email}</Body>
+        </View>
       </Card>
 
       <SectionLabel>Your things</SectionLabel>
       <Card style={{ paddingVertical: 4 }}>
-        <Row label="Notifications" value={n > 0 ? <Badge tone="primary">{`${n} new`}</Badge> : undefined} onPress={() => router.push("/notifications")} />
-        <Row label="My attendance" onPress={() => router.push("/attendance")} />
-        <Row label="My assets" onPress={() => router.push("/assets")} />
-        <Row label="Helpdesk" onPress={() => router.push("/helpdesk")} />
+        <Row icon="notifications-outline" label="Notifications" value={n > 0 ? <Badge tone="primary">{`${n} new`}</Badge> : undefined} onPress={() => router.push("/notifications")} />
+        <Row icon="calendar-outline" label="My attendance" onPress={() => router.push("/attendance")} />
+        <Row icon="laptop-outline" label="My assets" onPress={() => router.push("/assets")} />
+        <Row icon="chatbubble-ellipses-outline" label="Helpdesk" onPress={() => router.push("/helpdesk")} />
       </Card>
 
       <SectionLabel>Account</SectionLabel>

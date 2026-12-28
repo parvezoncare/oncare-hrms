@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "expo-router";
+import { router } from "expo-router";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { useAuth } from "@/lib/auth";
 import { clock, longDate, minutesText } from "@/lib/format";
 import { currentPosition, takeSelfie } from "@/lib/punch";
 import { api, errorMessage } from "@/lib/session";
-import { Badge, Body, Button, Card, Empty, ErrorBox, Loading, Screen, SectionLabel, Title } from "@/ui/kit";
+import { Avatar, Badge, Body, Button, Card, Empty, ErrorBox, Hero, Loading, Row, Screen, SectionLabel } from "@/ui/kit";
 import { colors } from "@/ui/theme";
 
 const STATUS_LABEL: Record<string, string> = { PRESENT: "Present", HALF_DAY: "Half day", ABSENT: "Absent", WEEKLY_OFF: "Weekly off", HOLIDAY: "Holiday", LEAVE: "On leave" };
@@ -38,7 +38,17 @@ export default function HomeScreen() {
   const first = user?.displayName.split(" ")[0] ?? "";
   return (
     <Screen onRefresh={() => void today.refetch()} refreshing={today.isRefetching}>
-      <Title sub={longDate(t?.date)}>{first ? `Hello, ${first}` : "Hello"}</Title>
+      <Hero>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+          <View style={{ borderWidth: 2, borderColor: "rgba(255,255,255,0.6)", borderRadius: 30 }}>
+            <Avatar name={user?.displayName ?? "?"} size={52} />
+          </View>
+          <View style={{ flexShrink: 1 }}>
+            <Text style={{ color: "rgba(255,255,255,0.8)", fontSize: 13 }}>{longDate(t?.date)}</Text>
+            <Text style={{ color: "#FFFFFF", fontSize: 24, fontWeight: "800", letterSpacing: -0.3 }}>{first ? `Hello, ${first}` : "Hello"}</Text>
+          </View>
+        </View>
+      </Hero>
 
       {!can("attendance:punch") ? (
         <Card>
@@ -61,15 +71,15 @@ export default function HomeScreen() {
           <View style={{ flexDirection: "row", gap: 24 }}>
             <View>
               <Text style={{ fontSize: 12, color: colors.subtle }}>First in</Text>
-              <Text style={{ fontSize: 22, fontWeight: "700", color: colors.text }}>{clock(t.day?.firstIn)}</Text>
+              <Text style={{ fontSize: 22, fontWeight: "800", color: colors.navyDeep }}>{clock(t.day?.firstIn)}</Text>
             </View>
             <View>
               <Text style={{ fontSize: 12, color: colors.subtle }}>Last out</Text>
-              <Text style={{ fontSize: 22, fontWeight: "700", color: colors.text }}>{clock(t.day?.lastOut)}</Text>
+              <Text style={{ fontSize: 22, fontWeight: "800", color: colors.navyDeep }}>{clock(t.day?.lastOut)}</Text>
             </View>
             <View>
               <Text style={{ fontSize: 12, color: colors.subtle }}>Worked</Text>
-              <Text style={{ fontSize: 22, fontWeight: "700", color: colors.text }}>{minutesText(t.day?.workedMinutes ?? 0)}</Text>
+              <Text style={{ fontSize: 22, fontWeight: "800", color: colors.navyDeep }}>{minutesText(t.day?.workedMinutes ?? 0)}</Text>
             </View>
           </View>
           <Button title={t.nextAction === "IN" ? "Punch in" : "Punch out"} onPress={() => punch.mutate()} loading={punch.isPending} />
@@ -100,18 +110,10 @@ export default function HomeScreen() {
       ) : null}
 
       <SectionLabel>Quick links</SectionLabel>
-      <Card style={{ gap: 4 }}>
-        <Link href="/attendance" style={{ paddingVertical: 10, color: colors.primary, fontWeight: "600" }}>
-          My attendance this month
-        </Link>
-        {can("leave:apply") ? (
-          <Link href="/leave-apply" style={{ paddingVertical: 10, color: colors.primary, fontWeight: "600" }}>
-            Apply for leave
-          </Link>
-        ) : null}
-        <Link href="/helpdesk/new" style={{ paddingVertical: 10, color: colors.primary, fontWeight: "600" }}>
-          Raise a helpdesk ticket
-        </Link>
+      <Card style={{ paddingVertical: 4 }}>
+        <Row icon="calendar-outline" label="My attendance this month" onPress={() => router.push("/attendance")} />
+        {can("leave:apply") ? <Row icon="airplane-outline" label="Apply for leave" onPress={() => router.push("/leave-apply")} /> : null}
+        <Row icon="chatbubble-ellipses-outline" label="Raise a helpdesk ticket" onPress={() => router.push("/helpdesk/new")} />
       </Card>
     </Screen>
   );
