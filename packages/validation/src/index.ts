@@ -14,3 +14,7 @@ export * from "./expense";
 export * from "./payroll";
 export * from "./performance";
 export * from "./recruitment";
+export * from "./onboarding";
+export * from "./asset";
+export * from "./helpdesk";
+export * from "./report";

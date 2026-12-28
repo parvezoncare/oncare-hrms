@@ -254,3 +254,48 @@ Permissions: `recruitment:read` (see openings and candidates), `recruitment:mana
 | GET | `/recruitment/interviews/me` | The caller's interviews with the candidate and job |
 | GET | `/recruitment/people?search` | manage. Active employees to choose as interviewers or hiring manager |
 Colleagues' feedback on a round is returned to an interviewer only after they have given their own; recruiters see all of it.
+## Onboarding
+Permissions: `onboarding:participate` (everyone: your own tasks, and your team's as a manager), `onboarding:manage` (HR Admin, HR Executive).
+| Method | Path | Notes |
+|---|---|---|
+| GET/POST | `/onboarding/templates` | manage. Checklists with their tasks; a standard checklist (10 tasks) is made the first time. Create `{ name, description?, tasks: [{ title, description?, assignee: EMPLOYEE or MANAGER or HR or IT or FINANCE, dueDays }] }`. Due days count from the joining date (negative for before) |
+| PUT / PATCH | `/onboarding/templates/:id`; `/onboarding/templates/:id/active` | manage. Tasks keep their key when the title is unchanged. Changing a checklist affects only onboarding started afterwards |
+| GET | `/onboarding/candidates` | manage. People who joined in the last 60 days, or have not joined yet, with no checklist |
+| GET/POST | `/onboarding` | manage. List with progress (`?status&search`) / start `{ employeeId, templateId }`; one per person (409 `ALREADY_STARTED`). Notifies the employee and their manager |
+| GET | `/onboarding/me`; `/onboarding/team` | The caller's own checklist (or null); checklists of people reporting to the caller |
+| GET | `/onboarding/:id` | HR, the employee, or their reporting manager. Each task says whether the caller may tick it |
+| PUT | `/onboarding/:id/tasks/:key` `{ done, note? }` | The employee for EMPLOYEE tasks, the manager for MANAGER tasks, anyone with onboarding:manage for any. When every task is done the checklist is COMPLETED and HR is told; unticking reopens it |
+| DELETE | `/onboarding/:id` | manage |
+
+## Assets
+Permission: `asset:manage` (HR Admin) for the register. Anyone sees the assets given to them.
+| Method | Path | Notes |
+|---|---|---|
+| GET/POST | `/assets` | List (`?status&category&search&employeeId`) / add `{ name, category, assetTag?, serialNumber?, purchaseDate?, purchaseCost?, condition, centreId?, notes? }`. A blank tag becomes AST-0001, AST-0002, and so on; tags are unique (409 `TAG_EXISTS`) |
+| GET | `/assets/summary`; `/assets/me`; `/assets/:id` | Counts by status and category; the caller's own assets; one asset (with its history for HR, without for the holder) |
+| PUT | `/assets/:id` | manage |
+| POST | `/assets/:id/assign` `{ employeeId, note? }` | Only an AVAILABLE asset, to a current employee, who is notified |
+| POST | `/assets/:id/return` `{ condition, next: AVAILABLE or IN_REPAIR or RETIRED, note? }` | Closes the open history entry |
+| POST | `/assets/:id/status` `{ status }` | AVAILABLE, IN_REPAIR or RETIRED. Refused while it is with someone |
+| POST | `/assets/:id/acknowledge` | The holder confirms they received it |
+
+## Helpdesk
+Permissions: `helpdesk:raise` (everyone), `helpdesk:manage` (HR Admin, HR Executive).
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/helpdesk/tickets` `{ subject, description, category, priority }` | Numbered from 1001. Reply-by time: URGENT 4 h, HIGH 8 h, MEDIUM 24 h, LOW 72 h (clock hours). People who work on tickets are notified |
+| GET | `/helpdesk/tickets/me` | The caller's tickets (`?group=open or done`) |
+| GET | `/helpdesk/tickets` | manage. `?status&group&priority&category&assignee=me or none or a user id&overdue=true&search` (subject, or `#number`) |
+| GET | `/helpdesk/summary`; `/helpdesk/agents` | manage. Counts, overdue, unassigned, average hours to first reply; the people a ticket can be assigned to |
+| GET | `/helpdesk/tickets/:id` | The requester or manage. Internal notes are left out for the requester |
+| POST | `/helpdesk/tickets/:id/comments` `{ body, internal? }` | Requester or manage. A first public reply from an agent stops the overdue clock, takes the ticket and moves OPEN to IN_PROGRESS. A requester reply to a WAITING or RESOLVED ticket moves it back to IN_PROGRESS. Internal notes are for agents only |
+| POST | `/helpdesk/tickets/:id/assign` `{ assigneeUserId or null }` | manage. Must be someone who holds the helpdesk permission |
+| POST | `/helpdesk/tickets/:id/status` `{ status: IN_PROGRESS or WAITING or RESOLVED or CLOSED }` | manage; the requester may close their own |
+| POST | `/helpdesk/tickets/:id/reopen` | Requester or manage, within 7 days of closing |
+
+## Reports
+Permission: `report:read` (HR Admin, Finance Admin, Super Admin). A report that shows pay, claims, hiring, assets or tickets also needs `payroll:manage`, `expense:manage`, `recruitment:read`, `asset:manage` or `helpdesk:manage`; a report the caller may not open returns 404.
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/reports` | The reports the caller may open: `headcount`, `movement` (joiners, leavers, attrition), `leave`, `payroll`, `expenses`, `recruitment`, `assets`, `helpdesk` |
+| GET | `/reports/:key?from&to&centreId&format=json or csv` | `{ title, scope, columns, rows, totals, notes }`, or a spreadsheet download. The default period is the last 90 days. Opening or downloading a report is audited |

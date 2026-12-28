@@ -69,6 +69,20 @@ export const PERMISSION_CATALOG = {
     "recruitment:manage": "Create job openings, add candidates, move them through hiring, make offers and hire",
     "recruitment:interview": "See the interviews you are asked to take and give feedback",
   },
+  onboarding: {
+    "onboarding:participate": "Do your own onboarding tasks, and those given to you as a manager",
+    "onboarding:manage": "Set up onboarding checklists, start them and tick off any task",
+  },
+  asset: {
+    "asset:manage": "Keep the asset register and give assets to people",
+  },
+  helpdesk: {
+    "helpdesk:raise": "Raise helpdesk tickets and follow your own",
+    "helpdesk:manage": "Work on every helpdesk ticket: assign, reply and resolve",
+  },
+  report: {
+    "report:read": "Open and download HR reports",
+  },
   document: {
     "document:read": "View employee documents",
     "document:upload": "Upload documents for yourself, or for people you manage",

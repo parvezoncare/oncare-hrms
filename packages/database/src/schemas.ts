@@ -975,3 +975,112 @@ export const interviewSchema = new Schema(
 );
 interviewSchema.index({ applicationId: 1, scheduledAt: 1 });
 interviewSchema.index({ interviewerIds: 1, scheduledAt: -1 });
+// ------------------------------------------------------------------ onboarding, assets, helpdesk
+export const ONBOARDING_ASSIGNEE = ["HR", "MANAGER", "EMPLOYEE", "IT", "FINANCE"] as const;
+
+const templateTask = { key: str(), title: str(), description: nullable(String), assignee: oneOf(ONBOARDING_ASSIGNEE), dueDays: { type: Number, default: 0 } };
+
+export const onboardingTemplateSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    name: str(),
+    description: nullable(String),
+    tasks: { type: [new Schema(templateTask, { _id: false })], default: [] },
+    isActive: { type: Boolean, default: true },
+  },
+  stamped,
+);
+onboardingTemplateSchema.index({ organizationId: 1, name: 1 }, { unique: true });
+
+const onboardingTask = {
+  key: str(),
+  title: str(),
+  description: nullable(String),
+  assignee: oneOf(ONBOARDING_ASSIGNEE),
+  dueDate: str(),
+  done: { type: Boolean, default: false },
+  doneAt: nullable(Date),
+  doneByName: nullable(String),
+  note: nullable(String),
+};
+
+export const onboardingSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    employeeId: ref(),
+    templateName: str(),
+    joiningDate: str(),
+    status: { ...oneOf(["IN_PROGRESS", "COMPLETED"]), default: "IN_PROGRESS" },
+    tasks: { type: [new Schema(onboardingTask, { _id: false })], default: [] },
+    completedAt: nullable(Date),
+    startedById: ref(false),
+  },
+  stamped,
+);
+onboardingSchema.index({ employeeId: 1 }, { unique: true });
+onboardingSchema.index({ organizationId: 1, status: 1, joiningDate: -1 });
+
+export const ASSET_CATEGORY = ["LAPTOP", "DESKTOP", "PHONE", "SIM_CARD", "ID_CARD", "ACCESS_CARD", "UNIFORM", "EQUIPMENT", "FURNITURE", "OTHER"] as const;
+export const ASSET_CONDITION = ["NEW", "GOOD", "FAIR", "DAMAGED"] as const;
+
+const assetHistory = { employeeId: ref(), assignedAt: { type: Date, required: true }, returnedAt: nullable(Date), returnCondition: { type: String, enum: ASSET_CONDITION, default: null }, note: nullable(String), byName: str() };
+
+export const assetSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    assetTag: str(),
+    name: str(),
+    category: { ...oneOf(ASSET_CATEGORY), default: "OTHER" },
+    serialNumber: nullable(String),
+    purchaseDate: nullable(String),
+    purchaseCostPaise: nullable(Number),
+    condition: { ...oneOf(ASSET_CONDITION), default: "NEW" },
+    status: { ...oneOf(["AVAILABLE", "ASSIGNED", "IN_REPAIR", "RETIRED"]), default: "AVAILABLE" },
+    centreId: ref(false),
+    assignedToEmployeeId: ref(false),
+    assignedAt: nullable(Date),
+    acknowledgedAt: nullable(Date),
+    notes: nullable(String),
+    history: { type: [new Schema(assetHistory, { _id: false })], default: [] },
+  },
+  stamped,
+);
+assetSchema.index({ organizationId: 1, assetTag: 1 }, { unique: true });
+assetSchema.index({ assignedToEmployeeId: 1 });
+assetSchema.index({ organizationId: 1, status: 1 });
+
+export const TICKET_CATEGORY = ["HR_QUERY", "PAYROLL", "LEAVE_ATTENDANCE", "IT_SUPPORT", "ASSET", "FACILITIES", "OTHER"] as const;
+export const TICKET_PRIORITY = ["LOW", "MEDIUM", "HIGH", "URGENT"] as const;
+export const TICKET_STATUS = ["OPEN", "IN_PROGRESS", "WAITING", "RESOLVED", "CLOSED"] as const;
+
+const ticketComment = { id, authorUserId: ref(), authorName: str(), authorIsAgent: { type: Boolean, default: false }, body: str(), internal: { type: Boolean, default: false }, at: { type: Date, required: true } };
+
+export const ticketSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    number: { type: Number, required: true },
+    subject: str(),
+    description: str(),
+    category: { ...oneOf(TICKET_CATEGORY), default: "OTHER" },
+    priority: { ...oneOf(TICKET_PRIORITY), default: "MEDIUM" },
+    status: { ...oneOf(TICKET_STATUS), default: "OPEN" },
+    requesterEmployeeId: ref(false),
+    requesterUserId: ref(),
+    assigneeUserId: ref(false),
+    assigneeName: nullable(String),
+    dueAt: { type: Date, required: true },
+    firstResponseAt: nullable(Date),
+    resolvedAt: nullable(Date),
+    closedAt: nullable(Date),
+    comments: { type: [new Schema(ticketComment, { _id: false })], default: [] },
+  },
+  stamped,
+);
+ticketSchema.index({ organizationId: 1, number: 1 }, { unique: true });
+ticketSchema.index({ requesterUserId: 1, createdAt: -1 });
+ticketSchema.index({ organizationId: 1, status: 1, dueAt: 1 });
+ticketSchema.index({ assigneeUserId: 1, status: 1 });

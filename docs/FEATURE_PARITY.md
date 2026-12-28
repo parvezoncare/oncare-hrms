@@ -58,13 +58,13 @@ Salary structures, CTC breakup, monthly run with preview and approval, LOP from 
 | Area | Darwinbox | Kredily | Frappe HR | PeopleOS |
 |---|---|---|---|---|
 | Recruitment / ATS, offers | yes | add-on | yes | **First version built**: job openings, candidates with resumes, a pipeline board, interviews with private feedback, offers and hiring into an employee record. No public careers page or applicant portal, no emailing candidates, no offer letter, no interview calendar sync |
-| Onboarding and exit, F&F | yes | yes | yes | Probation and confirmation, resignations and HR-started exits with a checklist built. Onboarding tasks and money in the full and final settlement Planned |
+| Onboarding and exit, F&F | yes | yes | yes | Probation and confirmation, resignations and HR-started exits with a checklist built. Onboarding checklists with templates and task owners are built; the money in the full and final settlement is planned |
 | Performance: goals, appraisal cycles, 360 | yes | add-on | yes | **First version built**: review cycles, weighted goals, self review, manager review, final rating, results released by HR. 360 feedback, calibration, competencies and ratings-linked pay revisions are not built |
 | Learning | yes | - | basic | Planned |
 | Expenses and travel | yes | yes | yes | **Done** (claims with receipts, per-category caps, approval flow, mark paid). Travel requests and advances are not built |
-| Helpdesk / grievance | yes | - | yes | Planned |
+| Helpdesk / grievance | yes | - | yes | **First version built**: tickets with priority and reply-by time, internal notes, assignment, status, reopen. No email-in, attachments or confidential grievance route |
 | Engagement, surveys, recognition | yes | partial | - | Planned |
-| Analytics and scheduled reports | yes | yes | report builder | Planned |
+| Analytics and scheduled reports | yes | yes | report builder | **First version built**: eight fixed reports with a period and centre filter and a spreadsheet download. No report builder, charts or scheduled emails |
 | Native mobile apps | yes | yes | mobile web | Planned |
 | Notifications: email, WhatsApp, push | yes | yes | email | Email **Done** (invites, reset); rest Planned |
 
@@ -73,5 +73,5 @@ Salary structures, CTC breakup, monthly run with preview and approval, LOP from 
 1. **People foundation**: done except export.
 2. **Attendance, leave, approvals** on the website: done. Next: the **mobile app** for check-in and leave, and the multi-level approval builder.
 3. **Payroll**: first version built (see above); finance review pending.
-4. Onboarding checklists, assets, helpdesk, reports.
+4. Mobile app.
 5. **Kredily migration** rehearsal using the bulk import built in step 1.

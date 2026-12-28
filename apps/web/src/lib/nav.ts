@@ -27,6 +27,10 @@ import {
   CalendarClock,
   UserSearch,
   MessagesSquare,
+  ListChecks,
+  Package,
+  LifeBuoy,
+  BarChart3,
   ScrollText,
   Settings,
   ShieldCheck,
@@ -116,6 +120,32 @@ export const NAV: NavGroup[] = [
       { label: "Job openings", href: "/recruitment", icon: UserSearch, permission: "recruitment:read", keywords: ["hiring", "vacancy", "candidates", "applicants", "pipeline", "offer", "jobs"], exact: true },
       { label: "My interviews", href: "/recruitment/interviews", icon: MessagesSquare, permission: "recruitment:interview", keywords: ["feedback", "interviewer", "candidate rating"] },
     ],
+  },
+  {
+    label: "Onboarding",
+    items: [
+      { label: "My onboarding", href: "/onboarding", icon: ListChecks, permission: "onboarding:participate", keywords: ["checklist", "new joiner", "tasks", "welcome"], exact: true },
+      { label: "All onboarding", href: "/onboarding/all", icon: UsersRound, permission: "onboarding:manage", keywords: ["new joiners", "progress", "start onboarding"] },
+      { label: "Checklists", href: "/onboarding/templates", icon: ClipboardList, permission: "onboarding:manage", keywords: ["template", "onboarding tasks"] },
+    ],
+  },
+  {
+    label: "Assets",
+    items: [
+      { label: "My assets", href: "/assets/mine", icon: Package, permission: "onboarding:participate", keywords: ["laptop", "phone", "id card", "uniform", "equipment"] },
+      { label: "Asset register", href: "/assets", icon: Package, permission: "asset:manage", keywords: ["inventory", "assign", "return", "laptop", "serial"], exact: true },
+    ],
+  },
+  {
+    label: "Helpdesk",
+    items: [
+      { label: "My tickets", href: "/helpdesk", icon: LifeBuoy, permission: "helpdesk:raise", keywords: ["support", "raise ticket", "query", "problem", "issue"], exact: true },
+      { label: "Ticket queue", href: "/helpdesk/queue", icon: ListChecks, permission: "helpdesk:manage", keywords: ["agent", "overdue", "assign", "resolve"] },
+    ],
+  },
+  {
+    label: "Reports",
+    items: [{ label: "Reports", href: "/reports", icon: BarChart3, permission: "report:read", keywords: ["headcount", "attrition", "payroll cost", "leave report", "download", "csv", "analytics"] }],
   },
   {
     label: "Organization",

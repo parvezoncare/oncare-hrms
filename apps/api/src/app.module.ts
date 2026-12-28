@@ -15,6 +15,10 @@ import { ExpensesModule } from "./expenses/expenses.module";
 import { PayrollModule } from "./payroll/payroll.module";
 import { PerformanceModule } from "./performance/performance.module";
 import { RecruitmentModule } from "./recruitment/recruitment.module";
+import { OnboardingModule } from "./onboarding/onboarding.module";
+import { AssetsModule } from "./assets/assets.module";
+import { HelpdeskModule } from "./helpdesk/helpdesk.module";
+import { ReportsModule } from "./reports/reports.module";
 import { EmployeesModule } from "./employees/employees.module";
 import { ENV, loadEnv } from "./config/env";
 import { HealthController } from "./health/health.controller";
@@ -68,6 +72,10 @@ const env = loadEnv();
   PayrollModule,
   PerformanceModule,
   RecruitmentModule,
+  OnboardingModule,
+  AssetsModule,
+  HelpdeskModule,
+  ReportsModule,
     ApprovalFlowModule,
   NotificationsModule,
   ApprovalsModule,

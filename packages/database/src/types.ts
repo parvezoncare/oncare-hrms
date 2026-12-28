@@ -828,3 +828,108 @@ export interface InterviewRow {
   createdAt: Date;
   updatedAt: Date;
 }
+export type OnboardingAssignee = "HR" | "MANAGER" | "EMPLOYEE" | "IT" | "FINANCE";
+export interface OnboardingTemplateTaskRow {
+  key: string;
+  title: string;
+  description: string | null;
+  assignee: OnboardingAssignee;
+  dueDays: number;
+}
+export interface OnboardingTemplateRow {
+  id: string;
+  organizationId: string;
+  name: string;
+  description: string | null;
+  tasks: OnboardingTemplateTaskRow[];
+  isActive: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface OnboardingTaskRow {
+  key: string;
+  title: string;
+  description: string | null;
+  assignee: OnboardingAssignee;
+  dueDate: string;
+  done: boolean;
+  doneAt: Date | null;
+  doneByName: string | null;
+  note: string | null;
+}
+export interface OnboardingRow {
+  id: string;
+  organizationId: string;
+  employeeId: string;
+  templateName: string;
+  joiningDate: string;
+  status: "IN_PROGRESS" | "COMPLETED";
+  tasks: OnboardingTaskRow[];
+  completedAt: Date | null;
+  startedById: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export type AssetCategory = "LAPTOP" | "DESKTOP" | "PHONE" | "SIM_CARD" | "ID_CARD" | "ACCESS_CARD" | "UNIFORM" | "EQUIPMENT" | "FURNITURE" | "OTHER";
+export type AssetCondition = "NEW" | "GOOD" | "FAIR" | "DAMAGED";
+export interface AssetHistoryRow {
+  employeeId: string;
+  assignedAt: Date;
+  returnedAt: Date | null;
+  returnCondition: AssetCondition | null;
+  note: string | null;
+  byName: string;
+}
+export interface AssetRow {
+  id: string;
+  organizationId: string;
+  assetTag: string;
+  name: string;
+  category: AssetCategory;
+  serialNumber: string | null;
+  purchaseDate: string | null;
+  purchaseCostPaise: number | null;
+  condition: AssetCondition;
+  status: "AVAILABLE" | "ASSIGNED" | "IN_REPAIR" | "RETIRED";
+  centreId: string | null;
+  assignedToEmployeeId: string | null;
+  assignedAt: Date | null;
+  acknowledgedAt: Date | null;
+  notes: string | null;
+  history: AssetHistoryRow[];
+  createdAt: Date;
+  updatedAt: Date;
+}
+export type TicketCategory = "HR_QUERY" | "PAYROLL" | "LEAVE_ATTENDANCE" | "IT_SUPPORT" | "ASSET" | "FACILITIES" | "OTHER";
+export type TicketPriority = "LOW" | "MEDIUM" | "HIGH" | "URGENT";
+export type TicketStatus = "OPEN" | "IN_PROGRESS" | "WAITING" | "RESOLVED" | "CLOSED";
+export interface TicketCommentRow {
+  id: string;
+  authorUserId: string;
+  authorName: string;
+  authorIsAgent: boolean;
+  body: string;
+  internal: boolean;
+  at: Date;
+}
+export interface TicketRow {
+  id: string;
+  organizationId: string;
+  number: number;
+  subject: string;
+  description: string;
+  category: TicketCategory;
+  priority: TicketPriority;
+  status: TicketStatus;
+  requesterEmployeeId: string | null;
+  requesterUserId: string;
+  assigneeUserId: string | null;
+  assigneeName: string | null;
+  dueAt: Date;
+  firstResponseAt: Date | null;
+  resolvedAt: Date | null;
+  closedAt: Date | null;
+  comments: TicketCommentRow[];
+  createdAt: Date;
+  updatedAt: Date;
+}

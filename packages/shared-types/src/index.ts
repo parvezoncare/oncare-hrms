@@ -12,3 +12,7 @@ export * from "./expense-dto";
 export * from "./payroll-dto";
 export * from "./performance-dto";
 export * from "./recruitment-dto";
+export * from "./onboarding-dto";
+export * from "./asset-dto";
+export * from "./helpdesk-dto";
+export * from "./report-dto";

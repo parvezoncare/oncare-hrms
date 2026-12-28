@@ -73,3 +73,11 @@ Whether someone is a person's reviewer comes from the reporting manager on their
 | Centre Manager, Reporting Manager | – | – | yes |
 | Employee | – | – | only when asked, through the notification link |
 Anyone named as an interviewer can open that candidate and give feedback whatever their role.
+## Onboarding, assets, helpdesk and reports
+| Role | My onboarding, my assets, raise tickets | Run onboarding | Asset register | Work on tickets | Reports |
+|---|---|---|---|---|---|
+| Employee, Reporting Manager, Centre Manager | yes | â€“ | â€“ | â€“ | â€“ |
+| HR Executive | yes | yes | â€“ | yes | â€“ |
+| HR Admin | yes | yes | yes | yes | yes (not payroll) |
+| Finance Admin | yes | â€“ | â€“ | â€“ | yes, including payroll cost |
+| Super Admin | yes | yes | yes | yes | all |
