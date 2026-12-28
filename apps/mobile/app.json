@@ -30,12 +30,17 @@
       "expo-secure-store",
       [
         "expo-location",
-        { "locationWhenInUsePermission": "Oncare checks that you are at your centre when you punch in or out." }
+        {
+          "locationWhenInUsePermission": "Oncare checks that you are at your centre when you punch in or out."
+        }
       ],
       [
         "expo-image-picker",
-        { "cameraPermission": "Oncare takes a photo of you when your centre asks for a selfie with each punch." }
-      ]
+        {
+          "cameraPermission": "Oncare takes a photo of you when your centre asks for a selfie with each punch."
+        }
+      ],
+      "expo-font"
     ]
   }
 }

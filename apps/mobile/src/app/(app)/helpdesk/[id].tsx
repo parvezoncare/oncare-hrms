@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Alert, Text, View } from "react-native";
+import { Alert, View } from "react-native";
+import { Text } from "@/ui/text";
 import { dateTime } from "@/lib/format";
 import { api, errorMessage } from "@/lib/session";
 import { Badge, Body, Button, Card, ErrorBox, Field, Loading, Screen, SectionLabel } from "@/ui/kit";

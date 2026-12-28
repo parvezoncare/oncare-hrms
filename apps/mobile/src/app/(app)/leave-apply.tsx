@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { Text } from "@/ui/text";
 import { addDays, isDate, longDate, num, todayIst } from "@/lib/format";
 import { api, errorMessage } from "@/lib/session";
 import { Body, Button, Card, Choice, ErrorBox, Field, Loading, Screen } from "@/ui/kit";
@@ -22,7 +23,7 @@ function DateInput({ label, value, onChange, min }: { label: string; value: stri
           ["Previous day", -1],
           ["Next day", 1],
         ].map(([t, n]) => (
-          <Pressable key={String(t)} accessibilityRole="button" accessibilityLabel={`${label}: ${t}`} onPress={() => step(n as number)} style={{ borderWidth: 1, borderColor: colors.borderStrong, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: colors.surface }}>
+          <Pressable key={String(t)} accessibilityRole="button" accessibilityLabel={`${label}: ${t}`} onPress={() => step(n as number)} style={{ borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7, backgroundColor: colors.lavender }}>
             <Text style={{ color: colors.primary, fontSize: 13, fontWeight: "600" }}>{String(t)}</Text>
           </Pressable>
         ))}

@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { Stack, useLocalSearchParams } from "expo-router";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "@/ui/text";
 import { monthLabel, money } from "@/lib/format";
 import { api, errorMessage } from "@/lib/session";
-import { Body, Card, Divider, ErrorBox, Loading, Screen, SectionLabel } from "@/ui/kit";
+import { Body, Card, Divider, ErrorBox, Hero, Loading, Screen, SectionLabel } from "@/ui/kit";
 import { colors } from "@/ui/theme";
 
 function Line({ label, amount, bold }: { label: string; amount: number; bold?: boolean }) {
@@ -28,11 +29,13 @@ export default function PayslipScreen() {
         <ErrorBox message={errorMessage(q.error)} onRetry={() => void q.refetch()} />
       ) : (
         <>
-          <Card style={{ backgroundColor: colors.primarySoft, borderColor: colors.primarySoft, alignItems: "center", gap: 2 }}>
-            <Body muted>Take-home pay</Body>
-            <Text style={{ fontSize: 32, fontWeight: "800", color: colors.primary }}>{money(p.net)}</Text>
-            <Body muted small>{`${p.paidDays} of ${p.monthDays} days paid`}</Body>
-          </Card>
+          <Hero style={{ alignItems: "center", gap: 4, paddingVertical: 28 }}>
+            <Text style={{ color: "rgba(255,255,255,0.78)", fontSize: 13 }}>{`Take-home pay, ${monthLabel(p.month)}`}</Text>
+            <Text style={{ color: "#FFFFFF", fontSize: 38, lineHeight: 50, fontWeight: "800", letterSpacing: -1 }}>{money(p.net)}</Text>
+            <View style={{ backgroundColor: "rgba(255,255,255,0.18)", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4 }}>
+              <Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "500" }}>{`${p.paidDays} of ${p.monthDays} days paid`}</Text>
+            </View>
+          </Hero>
           <SectionLabel>Earnings</SectionLabel>
           <Card style={{ gap: 0 }}>
             {p.earnings.map((e) => (

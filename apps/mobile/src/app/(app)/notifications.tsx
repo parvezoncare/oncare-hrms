@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, type Href } from "expo-router";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { Text } from "@/ui/text";
 import { dateTime } from "@/lib/format";
 import { api, errorMessage } from "@/lib/session";
-import { Body, Button, Card, Empty, ErrorBox, Loading, Screen } from "@/ui/kit";
+import { Body, Button, Card, Empty, ErrorBox, IconTile, Loading, Screen } from "@/ui/kit";
 import { colors } from "@/ui/theme";
 
 /** The notification's link is a web page; this is the matching screen in the app, if there is one. */
@@ -37,7 +38,7 @@ export default function NotificationsScreen() {
         <ErrorBox message={errorMessage(q.error)} onRetry={() => void q.refetch()} />
       ) : items.length === 0 ? (
         <Card>
-          <Empty title="Nothing yet" text="Approvals and decisions show up here." />
+          <Empty icon="notifications-off-outline" title="Nothing yet" text="Approvals and decisions show up here." />
         </Card>
       ) : (
         items.map((n) => (
@@ -51,13 +52,14 @@ export default function NotificationsScreen() {
               if (to) router.push(to);
             }}
           >
-            <Card style={{ gap: 4, borderColor: n.read ? colors.border : colors.primary }}>
-              <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-                {!n.read ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.primary }} /> : null}
-                <Text style={{ fontWeight: n.read ? "500" : "700", color: colors.text, flexShrink: 1 }}>{n.title}</Text>
+            <Card style={{ flexDirection: "row", gap: 12, alignItems: "flex-start", backgroundColor: n.read ? colors.surface : "#FBF8FF", borderColor: n.read ? colors.border : colors.borderStrong }}>
+              <IconTile name={n.read ? "notifications-outline" : "notifications"} size={38} />
+              <View style={{ flex: 1, gap: 3 }}>
+                <Text style={{ fontWeight: n.read ? "500" : "700", color: colors.navyDeep, fontSize: 15 }}>{n.title}</Text>
+                {n.body ? <Body muted>{n.body}</Body> : null}
+                <Body small muted>{dateTime(n.createdAt)}</Body>
               </View>
-              {n.body ? <Body muted>{n.body}</Body> : null}
-              <Body small muted>{dateTime(n.createdAt)}</Body>
+              {!n.read ? <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: colors.primary, marginTop: 6 }} /> : null}
             </Card>
           </Pressable>
         ))

@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Alert, Text, View } from "react-native";
+import { Alert, View } from "react-native";
+import { Text } from "@/ui/text";
 import type { ApprovalItemDto } from "@peopleos/shared-types";
 import { dateTime } from "@/lib/format";
 import { api, errorMessage } from "@/lib/session";
-import { Badge, Body, Button, Card, Empty, ErrorBox, Field, Loading, Screen, Title } from "@/ui/kit";
+import { success } from "@/lib/haptics";
+import { Avatar, Badge, Body, Button, Card, Empty, ErrorBox, Field, Loading, Page } from "@/ui/kit";
 import { colors } from "@/ui/theme";
 
 const KIND: Record<ApprovalItemDto["type"], string> = { LEAVE: "Leave", COMP_OFF: "Comp-off", ENCASHMENT: "Encashment", REGULARIZATION: "Attendance", SEPARATION: "Resignation", EXPENSE: "Expense" };
@@ -33,16 +35,24 @@ function Item({ item, onDone }: { item: ApprovalItemDto; onDone: () => void }) {
       if (d === "REJECT" && !note.trim()) throw new Error("Write why you are rejecting it.");
       return decide(item, { decision: d, note: note.trim() });
     },
-    onSuccess: onDone,
+    onSuccess: () => {
+      success();
+      onDone();
+    },
     onError: (e) => Alert.alert("Could not save", errorMessage(e)),
   });
   return (
-    <Card>
-      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-        <Text style={{ fontWeight: "700", color: colors.text, flexShrink: 1 }}>{item.employee.name}</Text>
-        <Badge tone="primary">{KIND[item.type]}</Badge>
+    <Card style={{ gap: 10 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <Avatar name={item.employee.name} size={42} />
+        <View style={{ flex: 1, gap: 4 }}>
+          <Text numberOfLines={1} style={{ fontWeight: "700", color: colors.navyDeep, fontSize: 15 }}>
+            {item.employee.name}
+          </Text>
+          <Badge tone="primary">{KIND[item.type]}</Badge>
+        </View>
       </View>
-      <Text style={{ color: colors.text, fontWeight: "600" }}>{item.title}</Text>
+      <Text style={{ color: colors.text, fontWeight: "600", fontSize: 15 }}>{item.title}</Text>
       <Body muted>{item.detail}</Body>
       {item.reason ? <Body>{item.reason}</Body> : null}
       <Body small muted>{`Asked ${dateTime(item.createdAt)}${item.approval.steps.length > 1 ? ` · step ${item.approval.step + 1} of ${item.approval.steps.length}` : ""}`}</Body>
@@ -81,8 +91,7 @@ export default function ApprovalsScreen() {
   };
   const waiting = q.data?.items.filter((i) => i.can.decide) ?? [];
   return (
-    <Screen onRefresh={() => void q.refetch()} refreshing={q.isRefetching}>
-      <Title sub="Requests waiting for you.">Approvals</Title>
+    <Page title="Approvals" subtitle={waiting.length > 0 ? `${waiting.length} waiting for you` : "Requests waiting for you"} onRefresh={() => void q.refetch()} refreshing={q.isRefetching}>
       {q.isLoading ? (
         <Loading />
       ) : q.isError ? (
@@ -91,9 +100,9 @@ export default function ApprovalsScreen() {
         waiting.map((i) => <Item key={`${i.type}-${i.id}`} item={i} onDone={refresh} />)
       ) : (
         <Card>
-          <Empty title="Nothing is waiting for you" text="New requests from your team show up here." />
+          <Empty icon="checkmark-done-circle-outline" title="All caught up" text="New requests from your team show up here." />
         </Card>
       )}
-    </Screen>
+    </Page>
   );
 }

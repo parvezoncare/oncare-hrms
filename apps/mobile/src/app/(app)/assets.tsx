@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Alert, Text, View } from "react-native";
+import { Alert, View } from "react-native";
+import { Text } from "@/ui/text";
 import { dateTime } from "@/lib/format";
 import { api, errorMessage } from "@/lib/session";
-import { Badge, Body, Button, Card, Empty, ErrorBox, Loading, Screen } from "@/ui/kit";
+import { Badge, Body, Button, Card, Empty, ErrorBox, IconTile, Loading, Screen } from "@/ui/kit";
 import { colors } from "@/ui/theme";
 
 export default function AssetsScreen() {
@@ -22,19 +23,22 @@ export default function AssetsScreen() {
         <ErrorBox message={errorMessage(q.error)} onRetry={() => void q.refetch()} />
       ) : q.data && q.data.items.length > 0 ? (
         q.data.items.map((a) => (
-          <Card key={a.id}>
-            <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
-              <Text style={{ fontWeight: "700", color: colors.text, flexShrink: 1 }}>{a.name}</Text>
+          <Card key={a.id} style={{ gap: 10 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+              <IconTile name="laptop-outline" />
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={{ fontWeight: "700", color: colors.navyDeep, fontSize: 15 }}>{a.name}</Text>
+                <Body muted small>{[a.assetTag, a.serialNumber].filter(Boolean).join(" · ")}</Body>
+              </View>
               {a.acknowledgedAt ? <Badge tone="success">Received</Badge> : <Badge tone="warning">To confirm</Badge>}
             </View>
-            <Body muted>{[a.assetTag, a.serialNumber].filter(Boolean).join(" · ")}</Body>
             {a.assignedAt ? <Body small muted>{`Given ${dateTime(a.assignedAt)}`}</Body> : null}
             {!a.acknowledgedAt ? <Button title="I have received it" small loading={ack.isPending && ack.variables === a.id} onPress={() => ack.mutate(a.id)} /> : null}
           </Card>
         ))
       ) : (
         <Card>
-          <Empty title="Nothing assigned to you" text="Laptops, phones, ID cards and uniforms given to you show up here." />
+          <Empty icon="laptop-outline" title="Nothing assigned to you" text="Laptops, phones, ID cards and uniforms given to you show up here." />
         </Card>
       )}
     </Screen>

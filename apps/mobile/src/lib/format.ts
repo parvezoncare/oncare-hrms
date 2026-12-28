@@ -48,6 +48,15 @@ export function clock(iso: string | null | undefined): string {
   return `${((h + 11) % 12) + 1}:${String(d.getUTCMinutes()).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
 }
 
+/** The current Indian time split for a big clock face: "10:42", "am", and the 0-23 hour. */
+export function istClock(now = new Date()): { time: string; meridiem: string; hour: number } {
+  const d = new Date(now.getTime() + 330 * 60_000);
+  const h = d.getUTCHours();
+  return { time: `${((h + 11) % 12) + 1}:${String(d.getUTCMinutes()).padStart(2, "0")}`, meridiem: h < 12 ? "am" : "pm", hour: h };
+}
+export function greeting(hour: number): string {
+  return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+}
 export function minutesText(min: number): string {
   const h = Math.floor(min / 60);
   const m = min % 60;
