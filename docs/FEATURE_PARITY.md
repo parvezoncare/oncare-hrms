@@ -36,7 +36,7 @@ Status: **Done** = built and tested. **Next** = next phase. **Planned** = later.
 
 | Capability | Darwinbox | Kredily | Frappe HR | PeopleOS |
 |---|---|---|---|---|
-| Mobile check-in with geofence / geotag, selfie | yes | yes | check-in log | Built for the browser (geofence, selfie, night shifts); the phone app is next |
+| Mobile check-in with geofence / geotag, selfie | yes | yes | check-in log | Built for the browser (geofence, selfie, night shifts) and in the phone app (first version, not yet tried on a real device) |
 | Manual marking and regularisation with approval | yes | yes | Attendance Request | Built: manual marking, and correction requests approved by the manager or HR |
 | Biometric / device integration | yes | yes | via integration | Planned |
 | Shifts, rosters, rotating and night shifts | yes | basic | Shift Type / Assignment | Built: shifts (including past midnight), default shift, weekly roster. Rotation patterns and swap requests Planned |
@@ -65,13 +65,13 @@ Salary structures, CTC breakup, monthly run with preview and approval, LOP from 
 | Helpdesk / grievance | yes | - | yes | **First version built**: tickets with priority and reply-by time, internal notes, assignment, status, reopen. No email-in, attachments or confidential grievance route |
 | Engagement, surveys, recognition | yes | partial | - | Planned |
 | Analytics and scheduled reports | yes | yes | report builder | **First version built**: eight fixed reports with a period and centre filter and a spreadsheet download. No report builder, charts or scheduled emails |
-| Native mobile apps | yes | yes | mobile web | Planned |
+| Native mobile apps | yes | yes | mobile web | **First version built** (Expo, Android and iOS from one code base): punch, leave, payslips, approvals, notifications, helpdesk, assets. No push notifications, offline mode or store release yet |
 | Notifications: email, WhatsApp, push | yes | yes | email | Email **Done** (invites, reset); rest Planned |
 
 ## Recommended order from here
 
 1. **People foundation**: done except export.
-2. **Attendance, leave, approvals** on the website: done. Next: the **mobile app** for check-in and leave, and the multi-level approval builder.
+2. **Attendance, leave, approvals** on the website and in the mobile app: done.
 3. **Payroll**: first version built (see above); finance review pending.
-4. Mobile app.
+4. Mobile app hardening: push notifications, biometric unlock, a real-device test and the first store build.
 5. **Kredily migration** rehearsal using the bulk import built in step 1.

@@ -1,0 +1,59 @@
+import { useQuery } from "@tanstack/react-query";
+import { Stack, useLocalSearchParams } from "expo-router";
+import { Text, View } from "react-native";
+import { monthLabel, money } from "@/lib/format";
+import { api, errorMessage } from "@/lib/session";
+import { Body, Card, Divider, ErrorBox, Loading, Screen, SectionLabel } from "@/ui/kit";
+import { colors } from "@/ui/theme";
+
+function Line({ label, amount, bold }: { label: string; amount: number; bold?: boolean }) {
+  return (
+    <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12, paddingVertical: 6 }}>
+      <Text style={{ color: colors.text, fontSize: 14, flexShrink: 1, fontWeight: bold ? "700" : "400" }}>{label}</Text>
+      <Text style={{ color: colors.text, fontSize: 14, fontWeight: bold ? "700" : "400" }}>{money(amount)}</Text>
+    </View>
+  );
+}
+
+export default function PayslipScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const q = useQuery({ queryKey: ["payroll", "payslip", id], queryFn: () => api.payroll.payslip(String(id)) });
+  const p = q.data;
+  return (
+    <Screen>
+      <Stack.Screen options={{ title: p ? `Payslip, ${monthLabel(p.month)}` : "Payslip" }} />
+      {q.isLoading ? (
+        <Loading />
+      ) : q.isError || !p ? (
+        <ErrorBox message={errorMessage(q.error)} onRetry={() => void q.refetch()} />
+      ) : (
+        <>
+          <Card style={{ backgroundColor: colors.primarySoft, borderColor: colors.primarySoft, alignItems: "center", gap: 2 }}>
+            <Body muted>Take-home pay</Body>
+            <Text style={{ fontSize: 32, fontWeight: "800", color: colors.primary }}>{money(p.net)}</Text>
+            <Body muted small>{`${p.paidDays} of ${p.monthDays} days paid`}</Body>
+          </Card>
+          <SectionLabel>Earnings</SectionLabel>
+          <Card style={{ gap: 0 }}>
+            {p.earnings.map((e) => (
+              <Line key={e.code} label={e.label} amount={e.earned} />
+            ))}
+            {p.additions.map((a, i) => (
+              <Line key={`${a.code}-${i}`} label={a.label} amount={a.amount} />
+            ))}
+            <Divider />
+            <Line label="Total earnings" amount={p.gross} bold />
+          </Card>
+          <SectionLabel>Deductions</SectionLabel>
+          <Card style={{ gap: 0 }}>
+            {p.deductions.length === 0 ? <Line label="None" amount={0} /> : p.deductions.map((d, i) => <Line key={`${d.code}-${i}`} label={d.label} amount={d.amount} />)}
+            <Divider />
+            <Line label="Total deductions" amount={p.totalDeductions} bold />
+          </Card>
+          {p.lopDays > 0 ? <Body muted small>{`${p.lopDays} day${p.lopDays === 1 ? "" : "s"} not paid this month, so the earnings above are for ${p.paidDays} paid days.`}</Body> : null}
+          <Body muted small>For a printable copy, open this payslip on the website.</Body>
+        </>
+      )}
+    </Screen>
+  );
+}

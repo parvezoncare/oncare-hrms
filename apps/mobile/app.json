@@ -1,0 +1,42 @@
+{
+  "expo": {
+    "name": "Oncare People",
+    "slug": "oncare-people",
+    "scheme": "oncarepeople",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.oncarecancer.people",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Oncare People checks that you are at your centre when you punch in or out.",
+        "NSCameraUsageDescription": "Oncare People takes a photo of you when your centre asks for a selfie with each punch."
+      }
+    },
+    "android": {
+      "package": "com.oncarecancer.people",
+      "adaptiveIcon": {
+        "backgroundColor": "#7126D9",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "expo-router",
+      "expo-status-bar",
+      "expo-secure-store",
+      [
+        "expo-location",
+        { "locationWhenInUsePermission": "Oncare People checks that you are at your centre when you punch in or out." }
+      ],
+      [
+        "expo-image-picker",
+        { "cameraPermission": "Oncare People takes a photo of you when your centre asks for a selfie with each punch." }
+      ]
+    ]
+  }
+}

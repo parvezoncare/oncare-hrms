@@ -50,7 +50,7 @@ Legend: **Tested** = automated tests pass. **Built, untested** = code exists, no
 - **Approvals inbox**: leave requests and attendance corrections together, with a count on the dashboard. **Attendance correction requests** (last 30 days) are approved the same way and write the manual day.
 - **Documents**: employee files with document types (Aadhaar, PAN, photo, council registration with expiry and more), upload by the employee or HR, verify or reject with a reason, download audited, mandatory types flagged as missing.
 - **Custom fields**: HR adds text, number, date, dropdown and yes/no fields (optionally required or restricted); they appear on the hiring and edit forms and the profile.
-- Not yet: mobile app, approval workflow builder with several levels, email or push notifications for requests, comp-off, sandwich and encashment rules, leave on the payslip (payroll), document expiry reminders by email, antivirus scan of uploads.
+- Not yet: approval workflow builder with several levels, email or push notifications for requests, comp-off, sandwich and encashment rules, leave on the payslip (payroll), document expiry reminders by email, antivirus scan of uploads.
 
 ## Built to confirm with you
 
@@ -63,7 +63,7 @@ Legend: **Tested** = automated tests pass. **Built, untested** = code exists, no
 - Export of employees.
 
 
-- **Mobile app** (`apps/mobile` is an empty placeholder).
+- Mobile app extras: push notifications, biometric unlock, offline use, expense claims with a receipt photo, attendance corrections, comp-off and encashment, and the org chart on the phone.
 - Engagement, AI assistant, Kredily migration centre, notifications beyond email, a public careers page.
 - Role-specific dashboards for managers and employees (after the Super Admin and HR screens).
 
@@ -79,6 +79,7 @@ See `docs/FEATURE_PARITY.md` for the Darwinbox / Kredily / Frappe HR comparison 
 6. The code is in git (github.com/parvezoncare/oncare-hrms). No production deployment or real employee import has been performed.
 - Approvals can have several steps per kind of request (Administration > Approval flows). Approvers and requesters are notified under the bell and by email.
 - Payroll (first version): Payroll > Salaries sets each person's monthly pay; Payroll > Payroll runs works out a month (loss of pay from attendance, PF, ESI, professional tax, encashment, expense reimbursement), lets finance adjust a payslip, then makes it final. Employees read and print payslips under Payroll > My payslips. TDS, arrears, mid-month salary changes, loans, bonus and full and final settlement are not built, and the statutory rates need a finance reviewer.
+- Mobile app (first version, `apps/mobile`, Expo / React Native): sign in with the two-step code, punch in and out (sends the phone's position where the centre uses a geofence, opens the front camera where it asks for a selfie), leave balances and applying, payslips, approvals for managers, notifications, attendance by month, my assets, and the helpdesk. It uses the same API through the shared client in bearer-token mode. The screens and the sign-in, tabs and ticket flow were checked in a browser build against the real API; location, the camera and the system secure storage have not been run on a real phone yet. See `apps/mobile/README.md`.
 - Onboarding checklists (first version): HR keeps checklist templates (Onboarding > Checklists) and starts one for a new joiner. Each task goes to the person who does it: the employee, their reporting manager, or HR, IT and finance (any person with the onboarding permission can tick those). People see theirs under My onboarding, managers see their new joiners, HR sees progress and overdue tasks for everyone.
 - Assets (first version): a register of laptops, phones, SIMs, ID cards and so on, each with a history of who held it. HR gives an asset to a person, who is told and confirms receipt (My assets), and HR takes it back with its condition, sending it for repair or retiring it.
 - Helpdesk (first version): anyone raises a ticket; people with the helpdesk permission work them from the Ticket queue (assign, reply, internal notes, status). Each ticket has a reply-by time from its priority (4, 8, 24 or 72 hours) and shows as overdue when it passes with no reply. A requester can close their own ticket and reopen it for 7 days.
