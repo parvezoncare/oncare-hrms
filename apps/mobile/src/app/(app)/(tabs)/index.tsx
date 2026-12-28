@@ -16,14 +16,28 @@ import { buttonGradient, colors, dangerGradient, radius, shadowFloat } from "@/u
 
 const STATUS_LABEL: Record<string, string> = { PRESENT: "Present", HALF_DAY: "Half day", ABSENT: "Absent", WEEKLY_OFF: "Weekly off", HOLIDAY: "Holiday", LEAVE: "On leave" };
 
-/** The current time, refreshed every few seconds so the clock face stays right. */
-function useNow(everyMs = 5_000): Date {
+/** The current time, refreshed on an interval. */
+function useNow(everyMs = 60_000): Date {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), everyMs);
     return () => clearInterval(id);
   }, [everyMs]);
   return now;
+}
+
+/** The big clock face. It ticks every second on its own, so the rest of the screen does not redraw. */
+function LiveClock() {
+  const ist = istClock(useNow(1_000));
+  return (
+    <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6 }}>
+      <Text style={{ fontSize: 58, lineHeight: 66, fontWeight: "800", color: colors.navyDeep, letterSpacing: -2 }}>{ist.time}</Text>
+      <View style={{ marginBottom: 13, gap: 0 }}>
+        <Text style={{ fontSize: 22, lineHeight: 26, fontWeight: "700", color: colors.primary, fontVariant: ["tabular-nums"] }}>{`:${ist.seconds}`}</Text>
+        <Text style={{ fontSize: 14, lineHeight: 17, fontWeight: "600", color: colors.subtle }}>{ist.meridiem}</Text>
+      </View>
+    </View>
+  );
 }
 
 function PunchButton({ out, loading, onPress }: { out: boolean; loading: boolean; onPress: () => void }) {
@@ -81,7 +95,8 @@ export default function HomeScreen() {
   });
   const first = user?.displayName.split(" ")[0] ?? "";
   const ist = istClock(now);
-  const shift = t?.centre ? `${clock(`2000-01-01T${t.centre.workStart}:00+05:30`)} to ${clock(`2000-01-01T${t.centre.workEnd}:00+05:30`)}` : null;
+  const hhmm = /^\d{2}:\d{2}$/;
+  const shift = t?.centre && hhmm.test(t.centre.workStart) && hhmm.test(t.centre.workEnd) ? `${clock(`2000-01-01T${t.centre.workStart}:00+05:30`)} to ${clock(`2000-01-01T${t.centre.workEnd}:00+05:30`)}` : null;
 
   const hero = (
     <View style={{ gap: 22 }}>
@@ -134,10 +149,7 @@ export default function HomeScreen() {
           </View>
 
           <View style={{ alignItems: "center", gap: 2 }}>
-            <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6 }}>
-              <Text style={{ fontSize: 58, lineHeight: 66, fontWeight: "800", color: colors.navyDeep, letterSpacing: -2 }}>{ist.time}</Text>
-              <Text style={{ fontSize: 20, fontWeight: "600", color: colors.primary, marginBottom: 12 }}>{ist.meridiem}</Text>
-            </View>
+            <LiveClock />
             <Text style={{ fontSize: 13, color: colors.muted }}>{longDate(t.date)}</Text>
             {shift ? (
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 8, backgroundColor: colors.lavender, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 5 }}>
@@ -156,7 +168,7 @@ export default function HomeScreen() {
           <PunchButton out={t.nextAction !== "IN"} loading={punch.isPending} onPress={() => punch.mutate()} />
           {t.centre ? (
             <Text style={{ fontSize: 12, color: colors.subtle, textAlign: "center", lineHeight: 17 }}>
-              {[t.centre.geofence ? `You must be within ${t.centre.radiusM} m of the centre` : "Your location is saved with each punch", t.centre.requireSelfie ? "a selfie is taken" : null].filter(Boolean).join(", ")}.
+              {[t.centre.geofence && Number.isFinite(t.centre.radiusM) ? `You must be within ${t.centre.radiusM} m of the centre` : "Your location is saved with each punch", t.centre.requireSelfie ? "a selfie is taken" : null].filter(Boolean).join(", ")}.
             </Text>
           ) : null}
           {problem ? <ErrorBox message={problem} /> : null}

@@ -45,8 +45,19 @@ const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
 export const policyOf = (c: Pick<CentreRow, "workStart" | "workEnd" | "graceMinutes" | "fullDayMinutes" | "halfDayMinutes" | "weeklyOffs"> | null | undefined): AttendancePolicy =>
   c
-    ? { workStart: c.workStart, workEnd: c.workEnd, graceMinutes: c.graceMinutes, fullDayMinutes: c.fullDayMinutes, halfDayMinutes: c.halfDayMinutes, weeklyOffs: c.weeklyOffs }
+    ? {
+        // A centre record made before attendance existed lacks these fields; each falls back to the standard policy.
+        workStart: c.workStart ?? DEFAULT_POLICY.workStart,
+        workEnd: c.workEnd ?? DEFAULT_POLICY.workEnd,
+        graceMinutes: c.graceMinutes ?? DEFAULT_POLICY.graceMinutes,
+        fullDayMinutes: c.fullDayMinutes ?? DEFAULT_POLICY.fullDayMinutes,
+        halfDayMinutes: c.halfDayMinutes ?? DEFAULT_POLICY.halfDayMinutes,
+        weeklyOffs: c.weeklyOffs ?? DEFAULT_POLICY.weeklyOffs,
+      }
     : DEFAULT_POLICY;
+
+/** True when the centre has a position to check punches against. A missing field counts as "no position", like null. */
+const hasCentrePoint = (c: Pick<CentreRow, "latitude" | "longitude">): boolean => typeof c.latitude === "number" && typeof c.longitude === "number";
 
 function dayDto(date: string, row: AttendanceDayRow | null | undefined, implied: AttendanceDayDto["status"], recorded = !!row, label: string | null = null): AttendanceDayDto {
   return {
@@ -128,12 +139,12 @@ export class AttendanceService {
     let distanceM: number | null = null;
     let within: boolean | null = null;
     const hasPosition = typeof input.latitude === "number" && typeof input.longitude === "number";
-    if (centre.latitude !== null && centre.longitude !== null) {
+    if (hasCentrePoint(centre)) {
       if (!hasPosition) throw new AppError("LOCATION_REQUIRED", "Allow location access so we can check you are at the centre.", 422);
       if ((input.accuracy ?? 0) > MAX_ACCURACY_M) {
         throw new AppError("LOCATION_INACCURATE", `Your location is not precise enough (about ${Math.round(input.accuracy!)} m). Move to an open area or turn on GPS and try again.`, 422, { accuracyM: Math.round(input.accuracy!) });
       }
-      distanceM = Math.round(distanceMetres({ latitude: input.latitude!, longitude: input.longitude! }, { latitude: centre.latitude, longitude: centre.longitude }));
+      distanceM = Math.round(distanceMetres({ latitude: input.latitude!, longitude: input.longitude! }, { latitude: centre.latitude as number, longitude: centre.longitude as number }));
       within = distanceM <= centre.geofenceRadiusM;
       if (!within) {
         throw new AppError("OUTSIDE_GEOFENCE", `You are about ${distanceM} m from ${centre.name}. You can punch within ${centre.geofenceRadiusM} m.`, 422, {
@@ -223,7 +234,7 @@ export class AttendanceService {
       nextAction: events.length && events[events.length - 1]!.type === "IN" ? "OUT" : "IN",
       day: day ? dayDto(date, day, null) : null,
       events: events.map((e: AttendanceEventRow) => ({ id: e.id, type: e.type, at: e.at.toISOString(), source: e.source, withinGeofence: e.withinGeofence, distanceM: e.distanceM, hasSelfie: !!e.selfieKey, placeName: e.placeName ?? null })),
-      centre: { id: centre.id, name: centre.name, geofence: centre.latitude !== null && centre.longitude !== null, radiusM: centre.geofenceRadiusM, workStart: centre.workStart, workEnd: centre.workEnd, requireSelfie: centre.requireSelfie },
+      centre: { id: centre.id, name: centre.name, geofence: hasCentrePoint(centre), radiusM: centre.geofenceRadiusM ?? 100, workStart: centre.workStart ?? "09:00", workEnd: centre.workEnd ?? "18:00", requireSelfie: centre.requireSelfie ?? false },
     };
   }
 
@@ -316,7 +327,7 @@ export class AttendanceService {
       this.centreOfEmployee(employeeId),
     ]);
     const place = (e: AttendanceEventRow | undefined): PunchPlaceDto | null => {
-      if (!e || e.latitude === null || e.longitude === null) return null;
+      if (!e || typeof e.latitude !== "number" || typeof e.longitude !== "number") return null;
       return { label: e.placeName ?? (e.withinGeofence && centre ? centre.name : null), latitude: e.latitude, longitude: e.longitude, distanceM: e.distanceM, withinGeofence: e.withinGeofence };
     };
     const byDate = new Map<string, AttendanceEventRow[]>();

@@ -44,3 +44,31 @@ export async function ensureSystemRoles(db: Database, organizationId: string): P
     }
   }
 }
+/** The attendance settings every centre must have. Centres created before attendance existed lack them. */
+const CENTRE_ATTENDANCE_DEFAULTS: Record<string, unknown> = {
+  latitude: null,
+  longitude: null,
+  geofenceRadiusM: 100,
+  workStart: "09:00",
+  workEnd: "18:00",
+  graceMinutes: 15,
+  fullDayMinutes: 480,
+  halfDayMinutes: 240,
+  weeklyOffs: [0],
+  requireSelfie: false,
+};
+
+/**
+ * Fills in attendance settings that a centre record does not have at all (not "set to empty").
+ * Without this a centre made before attendance existed reads as having a geofence with no centre
+ * point, and shift times of "NaN". Safe to run on every start: it only touches missing fields.
+ */
+export async function ensureCentreDefaults(db: Database): Promise<number> {
+  const col = db.centre.model.collection;
+  let touched = 0;
+  for (const [field, value] of Object.entries(CENTRE_ATTENDANCE_DEFAULTS)) {
+    const r = await col.updateMany({ [field]: { $exists: false } } as never, { $set: { [field]: value } } as never);
+    touched += r.modifiedCount;
+  }
+  return touched;
+}

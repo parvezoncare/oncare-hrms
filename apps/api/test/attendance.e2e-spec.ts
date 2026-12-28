@@ -1,4 +1,4 @@
-import { ensureSystemRoles } from "@peopleos/database";
+import { ensureCentreDefaults, ensureSystemRoles } from "@peopleos/database";
 import { istDateKey } from "@peopleos/business-rules";
 import { bearer, createStructure, createTestContext, createUser, employeeFixture, login, loginAdmin, type TestContext } from "./helpers";
 
@@ -124,6 +124,27 @@ describe("punching", () => {
     expect(res.body.events[0].placeName).toBeNull();
     const q = await person("c2");
     expect((await punch(q.token, { ...SITE, place: "x".repeat(161) })).status).toBe(422);
+  });
+
+  it("treats a centre record that lacks its attendance settings as having no geofence, and start-up fills them in", async () => {
+    const col = ctx.db.centre.model.collection;
+    const fields = ["latitude", "longitude", "geofenceRadiusM", "workStart", "workEnd", "graceMinutes", "fullDayMinutes", "halfDayMinutes", "weeklyOffs", "requireSelfie"];
+    const original = (await col.findOne({ _id: s.c2.id } as never)) as Record<string, unknown>;
+    try {
+      // A centre made before attendance existed has no such fields at all, which is not the same as null.
+      await col.updateOne({ _id: s.c2.id } as never, { $unset: Object.fromEntries(fields.map((f) => [f, ""])) } as never);
+      const p = await person("c2");
+      const res = await punch(p.token, { ...SITE, place: "Somewhere" });
+      expect(res.status).toBe(200);
+      expect(res.body.centre).toMatchObject({ geofence: false, radiusM: 100, workStart: "09:00", workEnd: "18:00", requireSelfie: false });
+      expect(await ensureCentreDefaults(ctx.db)).toBeGreaterThan(0);
+      const fixed = (await col.findOne({ _id: s.c2.id } as never)) as Record<string, unknown>;
+      expect(fixed).toMatchObject({ latitude: null, longitude: null, geofenceRadiusM: 100, workStart: "09:00", workEnd: "18:00", weeklyOffs: [0], requireSelfie: false });
+      // Running it again changes nothing.
+      expect(await ensureCentreDefaults(ctx.db)).toBe(0);
+    } finally {
+      await col.updateOne({ _id: s.c2.id } as never, { $set: Object.fromEntries(fields.filter((f) => f in original).map((f) => [f, original[f]])) } as never);
+    }
   });
 
   it("ignores an accidental double tap", async () => {

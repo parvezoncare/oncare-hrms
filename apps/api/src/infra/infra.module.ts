@@ -1,5 +1,5 @@
 import { Global, Inject, Injectable, Module, OnApplicationBootstrap, OnApplicationShutdown } from "@nestjs/common";
-import { Database, ensureSystemRoles, type Tx } from "@peopleos/database";
+import { Database, ensureCentreDefaults, ensureSystemRoles, type Tx } from "@peopleos/database";
 import { ENV, loadEnv, type Env } from "../config/env";
 import { FieldEncryption } from "../crypto/field-encryption";
 
@@ -15,12 +15,13 @@ class DatabaseLifecycle implements OnApplicationShutdown {
   }
 }
 
-/** Brings the built-in roles up to date with the permission catalog whenever the API starts. */
+/** Brings the built-in roles up to date with the permission catalog, and fills missing centre settings, whenever the API starts. */
 @Injectable()
 class SystemRoleSync implements OnApplicationBootstrap {
   constructor(@Inject(DB) private readonly db: Database) {}
   async onApplicationBootstrap(): Promise<void> {
     for (const org of await this.db.organization.findMany()) await ensureSystemRoles(this.db, org.id);
+    await ensureCentreDefaults(this.db);
   }
 }
 

@@ -1,7 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { CentreRow, EmployeeRow, RosterEntryRow, ShiftRow, Tx } from "@peopleos/database";
 import { contains } from "@peopleos/database";
-import { datesBetween, hasPermission, weekdayOf, type AttendancePolicy } from "@peopleos/business-rules";
+import { DEFAULT_POLICY, datesBetween, hasPermission, weekdayOf, type AttendancePolicy } from "@peopleos/business-rules";
 import type { RosterUpdateInput, ShiftInput } from "@peopleos/validation";
 import { AccessService } from "../access/access.service";
 import { AuditService, diff } from "../audit/audit.service";
@@ -11,13 +11,14 @@ import { EmployeesService } from "../employees/employees.service";
 import { DB, type Db } from "../infra/infra.module";
 import { page } from "../org/list";
 
+/** A centre record made before attendance existed lacks these fields; each falls back to the standard policy. */
 const centreHours = (c: Pick<CentreRow, "workStart" | "workEnd" | "graceMinutes" | "fullDayMinutes" | "halfDayMinutes" | "weeklyOffs">): AttendancePolicy => ({
-  workStart: c.workStart,
-  workEnd: c.workEnd,
-  graceMinutes: c.graceMinutes,
-  fullDayMinutes: c.fullDayMinutes,
-  halfDayMinutes: c.halfDayMinutes,
-  weeklyOffs: c.weeklyOffs,
+  workStart: c.workStart ?? DEFAULT_POLICY.workStart,
+  workEnd: c.workEnd ?? DEFAULT_POLICY.workEnd,
+  graceMinutes: c.graceMinutes ?? DEFAULT_POLICY.graceMinutes,
+  fullDayMinutes: c.fullDayMinutes ?? DEFAULT_POLICY.fullDayMinutes,
+  halfDayMinutes: c.halfDayMinutes ?? DEFAULT_POLICY.halfDayMinutes,
+  weeklyOffs: c.weeklyOffs ?? DEFAULT_POLICY.weeklyOffs,
 });
 const shiftHours = (s: ShiftRow, weeklyOffs: number[]): AttendancePolicy => ({
   workStart: s.startTime,
@@ -187,7 +188,7 @@ export class ShiftsService {
     const byKey = new Map(entries.map((e) => [`${e.employeeId}|${e.date}`, e]));
     const shifts = await this.db.shift.findMany({ where: { organizationId: auth.organizationId, isActive: true, $or: [{ centreId: null }, { centreId: centre.id }] }, orderBy: { name: "asc" } });
     return {
-      centre: { id: centre.id, name: centre.name, weeklyOffs: centre.weeklyOffs },
+      centre: { id: centre.id, name: centre.name, weeklyOffs: centre.weeklyOffs ?? DEFAULT_POLICY.weeklyOffs },
       dates,
       shifts: shifts.map((s) => ({ id: s.id, code: s.code, name: s.name, startTime: s.startTime, endTime: s.endTime })),
       items: people.map((p) => ({
