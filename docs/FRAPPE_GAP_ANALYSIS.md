@@ -96,9 +96,66 @@ bank_ac_no, company_email, prefered_email.
 
 ## 4. Not yet read
 
-ID Cards, Celebrations, Probation, My Leave Balance (blocks); the workspaces Tenure, Intern Attendance, India Payroll,
-Tax & Benefits, Expenses, Performance, Recruitment, HR Setup; and the page images of the 14 policies (the leave,
-attendance, probation, travel and flexi policies matter most for the numbers above).
+ID Cards, Celebrations, My Leave Balance (blocks); the workspaces Tenure, Intern Attendance, India Payroll,
+Tax & Benefits, Performance, Recruitment, HR Setup; and the page images of 8 of the 14 policies (Anti-Corruption,
+Disciplinary, Retirement, Whistle Blower, Code of Conduct, Performance Appraisal & Promotion, POSH, Equal
+Opportunity & Inclusion). Re-verified 29-Dec-2026: the account's access is unchanged — still only its own Employee
+record (`INT-TMP-03`), the `Company Policy` list (confirmed all 14 are mandatory and published), and the Custom
+HTML Block / Workspace definitions. Other employees' personal data (gender, DOB, mobile, PAN, Aadhaar, bank,
+address) still 403s; an HR Manager CSV export or a wider Frappe role is the only way to get it, not something
+readable from here.
+
+### Probation Policy (read in full, 29-Dec-2026)
+
+Applies to all new employees in the **permanent category** only. 2 months' probation from date of joining,
+extendable by 1 month at management's discretion. HR issues a confirmation letter if performance/conduct are
+satisfactory; otherwise probation is extended or employment ends per company guidelines. Either side may end
+employment during probation with **7 days' written notice or salary in lieu**; gross misconduct ends it immediately,
+no notice. Statutory benefits (PF, ESI) apply during probation as per law; company-specific benefits may start only
+after confirmation. The reporting manager, with HR, does periodic performance reviews during probation.
+
+### Attendance Policy (read in full, 29-Dec-2026)
+
+Standard hours (example given in the template, likely centre/role-specific in practice): 9:30 AM–6:30 PM, Monday to
+Saturday, with a 1-hour lunch/tea break. Attendance recorded daily (biometric/swipe/register); unrecorded attendance
+counts as absence unless regularized by manager/HR. **Up to 2 late arrivals a month may be condoned**; habitual late
+coming/early leaving is LOP or adjusted against CL. Unapproved absence is unauthorized and may draw disciplinary
+action. **Leaving office for more than 4 hours is a half-day**; **short leave under 2 hours** is allowed with the
+reporting manager's prior approval (a concept this HRMS has no equivalent for — closest is a half-day leave).
+Leave must be applied for in advance; unapproved absence with no leave balance is a salary deduction. Field/outstation
+work must be marked "On Duty" with manager approval.
+
+### Local Conveyance & Outstation Travel Policy (read in full, 29-Dec-2026)
+
+Local: own two-wheeler ₹4.50/km, own four-wheeler ₹8.50/km (distance log with start/end locations required); cabs,
+auto, metro, public transport at actuals against bills. Outstation: needs prior management approval (purpose,
+destination, estimated cost); actual travel/stay/meal expenses reimbursed against bills, subject to approval.
+Claims go through Frappe HR Expenses, approved first by the reporting manager then HR, **within 15 working days of
+travel**; duplicate bills/claims are auto-rejected. Travel between home and office is never reimbursed unless
+explicitly approved as official work. Falsifying or inflating a claim is handled under the Disciplinary Policy.
+
+### Flexi Benefits Policy / FBP (read in full, 29-Dec-2026) — not modelled in this HRMS
+
+This is a **salary-structuring** benefit, not a simple expense category: an employee opts to route part of their
+own CTC into one or more heads — fuel, driver's salary (if provided a car), phone/internet, meal vouchers, books
+and periodicals, uniform/attire allowance (role with a dress code) — and claims it back against real bills.
+Claims for the financial year must reach HR/Finance by **end of February**; approved claims against valid bills are
+tax-free reimbursement, anything unclaimed by the cutoff (or unsupported) is added back to taxable salary. FBP is
+optional, available only if it's part of the employee's salary structure, and management can amend or withdraw it.
+
+### Sales Incentive Policy (read in full, 29-Dec-2026) — not modelled in this HRMS
+
+For the sales team only, on **unique IPD (in-patient department) admissions** they are directly responsible for
+generating; a repeat admission of the same patient does not count twice. Calculated monthly, paid with the
+following month's salary, subject to Finance + HR verifying the IPD count.
+
+- Below 8 unique IPDs in the month: **no incentive at all**.
+- 8 to 11 unique IPDs: **₹1,500 per IPD** for every one of them (e.g. 9 IPDs → ₹13,500).
+- 12 or more unique IPDs: **₹2,000 per IPD for every one of them that month**, not a mix of rates — crossing 12
+  bumps the whole month's count to the higher rate (e.g. 13 IPDs → ₹26,000, not 12×1,500 + 1×2,000).
+
+Disputes on IPD count/eligibility are decided by Management and are final. Incentive is over and above fixed salary
+and subject to normal statutory deductions.
 
 ## 5. Suggested order
 
