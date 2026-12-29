@@ -97,7 +97,16 @@ describe("balances", () => {
     expect(row(again, "TST").balance).toBe(12);
     const range = leaveYearRange(leaveYearOf(today(), startMonth), startMonth);
     const monthsElapsed = (Number(today().slice(0, 4)) - Number(range.from.slice(0, 4))) * 12 + Number(today().slice(5, 7)) - Number(range.from.slice(5, 7)) + 1;
-    expect(row(again, "CL").credited).toBe(monthsElapsed);
+    // The standard casual leave follows the Leave Policy: 6 days, credited for the whole financial year at its start.
+    expect(row(again, "CL").credited).toBe(6);
+    // Earned leave: 18 for this year plus what carried over, never more than the 30-day cap.
+    expect(row(again, "EL").credited).toBeGreaterThanOrEqual(18);
+    expect(row(again, "EL").credited).toBeLessThanOrEqual(18 + 30);
+    // A monthly type (HR can still choose this) builds up month by month.
+    const monthly = await post(admin, "/leave-types", { code: "MON", name: "Monthly leave", daysPerYear: 12, accrual: "MONTHLY", paid: true, unlimited: false, carryForwardMax: 0, allowHalfDay: true });
+    expect(monthly.status).toBe(201);
+    const withMonthly = await get(p.token, "/leave/me/balances");
+    expect(row(withMonthly, "MON").credited).toBe(monthsElapsed);
     expect(row(again, "LOP")).toMatchObject({ balance: null, available: null });
     expect(await ctx.db.leaveLedger.count({ where: { employeeId: p.employeeId, leaveTypeId: tst.id } })).toBe(1);
   });

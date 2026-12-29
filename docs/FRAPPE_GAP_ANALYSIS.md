@@ -1,0 +1,109 @@
+# Frappe HR compared with the Oncare HRMS
+
+What Oncare's Frappe HR (oncarecancer.m.frappe.cloud) now has that this HRMS does not, found by reading it
+through a signed-in browser on 28 Dec 2026. Only what the signed-in account may read was looked at, and nothing
+was changed in Frappe.
+
+## How it was read
+
+- The account is an intern account: `/api/resource/Employee`, `frappe.client.get_list` and the Employee Information
+  report only return its own record (or 403). Gender, date of birth, mobile and joining date of the other people
+  therefore still need an HR Manager's CSV export of the Employee list, or a Frappe role for this account.
+- What does work without extra rights:
+  - `/api/resource/Workspace?fields=["name","module"]` lists the 40 workspaces; `/api/resource/Workspace/<name>` shows
+    which custom block a workspace holds.
+  - `/api/resource/Custom HTML Block/<name>` returns the block's HTML and JavaScript, and that code names the
+    doctypes and fields the feature uses. This is the best source for the data model and the business rules.
+  - `/api/resource/Company Policy?fields=[...]` lists the policies (the text is page images, see below).
+- `extract_text` cuts at 20,000 characters, so long blocks are read in one go and anything after that is lost.
+
+## Workspaces that are new compared with a standard Frappe HR
+
+Celebrations, Policies, Probation, Tenure, Intern Attendance, My BGV, My ID Card, My Leave, Payroll Cycle, India
+Payroll, Tax & Benefits, plus the standard ones (Employee Home, Leaves, Expenses, Performance, Recruitment, Shift &
+Attendance, HR Setup, Payroll). The seven Custom HTML Blocks are: Oncare Celebrations, Oncare Policies, My Leave
+Balance, Oncare ID Cards, Oncare BGV, Oncare Payroll Cycle, Oncare Probation.
+
+## 1. Company policies (not in this HRMS)
+
+Doctypes `Company Policy` and `Policy Acknowledgement`.
+
+- Policy: title, category, version (for example `AHSPL-HR-POLICY-No.03`), effective date, mandatory, published, summary,
+  content. The content of every policy checked is a set of scanned page images (`/private/files/P03-1.jpg` and so on),
+  not text.
+- Employee flow: list of cards with "Pending, must read and accept" or "Accepted on ...". A banner counts the mandatory
+  policies still to accept. The reader is locked down: no copy, no print, a faint watermark of the employee's name,
+  code and time. The accept checkbox unlocks only after scrolling to the end of the document.
+- Acknowledgement: policy, version, employee, time and the statement text. A new version needs a new acceptance.
+- HR flow: add a policy, and an "Acceptance status" table of who has not accepted each mandatory policy.
+
+The 14 published policies (all mandatory):
+
+| No. | Policy | Category | Key rule from the summary |
+| --- | --- | --- | --- |
+| 01 | Anti-Corruption Policy | HR & Code of Conduct | Zero tolerance; gifts, conflicts of interest, reporting |
+| 02 | Disciplinary Policy | HR & Code of Conduct | Misconduct, types of action, inquiry and appeal |
+| 03 | Leave Policy | Leave & Attendance | Earned leave 18 days (Apr to Mar), CL 6, SL 6, maternity/paternity, LWP, holidays, comp off |
+| 04 | Probation Policy | HR & Code of Conduct | 2 months, extendable by 1 month; 7 days' notice during probation |
+| 05 | Retirement Policy | HR & Code of Conduct | Retirement at 58; notice, benefits, re-employment |
+| 06 | Whistle Blower Policy | HR & Code of Conduct | Safe, confidential reporting |
+| 07 | Code of Conduct Policy | HR & Code of Conduct | Integrity, confidentiality, company property, patient care |
+| 08 | Local Conveyance & Outstation Travel Policy | HR & Code of Conduct | Two-wheeler Rs 4.50/km, four-wheeler Rs 8.50/km, cabs at actuals; approval for outstation; claim within 15 working days |
+| 09 | Performance Appraisal & Promotion Policy | HR & Code of Conduct | Annual appraisal in April to May; parameters, increments, promotion |
+| 10 | Attendance Policy | Leave & Attendance | Working hours, late coming, absence, half day, on duty |
+| 11 | Sales Incentive Policy | HR & Code of Conduct | Rs 1,500 per IPD from 8 IPDs, Rs 2,000 per IPD from 12 IPDs, monthly |
+| 12 | Flexi Benefits Policy (FBP) | HR & Code of Conduct | Heads: fuel, driver, phone/internet, meal, books, uniform; claim with bills |
+| 13 | Anti-Sexual Harassment (POSH) Policy | HR & Code of Conduct | Internal Committee and how to complain; effective 2025-01-02 |
+| 14 | Equal Opportunity & Inclusion Policy | HR & Code of Conduct | Equal treatment in hiring, pay, promotion, training; effective 2026-02-02 |
+
+## 2. Where Frappe's rules differ from what this HRMS assumes
+
+| Area | Frappe / policy | This HRMS today |
+| --- | --- | --- |
+| Leave entitlement | Earned leave 18 (year Apr to Mar), CL 6, SL 6 | CL 12, SL 12, EL 15 with 30 carry (assumed, never confirmed) |
+| Salary period | Calendar month, 1st to last day | Same |
+| Loss of pay window | Attendance cycle 26th of the previous month to 25th of the month | Calendar month |
+| Loss of pay count | Absent days + half days x 0.5 + leave without pay; unmarked working days are NOT counted unless HR adds them | Absent, half days and unpaid leave of the calendar month |
+| Promoters | ONC001, ONC002, ONC020 are paid in full without attendance | Not modelled |
+| Joiners after the 25th | Slip is calculated and costed in that month, paid with the next month's salary (Salary Withholding) | Not modelled |
+| LOP review | A saved, editable "Payroll LOP Sheet" per month with remarks, applied to draft slips | LOP is computed inside the payroll run |
+| First cycle | Frappe's first attendance cycle starts 1 Jan 2027 (December was paid from Kredily, the old system) | n/a |
+| Probation | 2 months plus 1 extension, 7 days' notice | Probation list exists; the length is per employee |
+| Travel | Per-km rates and a 15-working-day claim limit | Expense categories with a per-claim limit only |
+| Flexi benefits | Six heads claimed with bills | Not modelled |
+| Sales incentive | Per-IPD slabs | Not modelled |
+
+## 3. Background verification (BGV), not in this HRMS
+
+Doctypes `BGV Record` (one per employee: employee, consent, consent_on) with child rows `BGV Document` (check_type,
+details, attachment, submitted_on, verification_status Verified / Rejected / Waived, verified_on, hr_remarks,
+not_applicable).
+
+Thirteen checks: PAN Card, Aadhaar Card, Personal Email, Personal Mobile, Address Proof, Highest Education
+Certificate, Other Education Certificates (optional), Previous Employment Letter (optional), Last 3 Months Payslips
+(optional), Bank Proof, Police Verification (optional), Reference 1, Reference 2. The employee ticks a consent first
+("true and genuine, consent to verification with issuing authorities, previous employers and references"), fills each
+item, uploads a PDF or image up to 5 MB, and HR verifies, rejects with a remark, or waives each item.
+
+Automatic checks on submit: PAN format and 4th letter P (individual) and 5th letter equal to the surname's first
+letter; Aadhaar 12 digits, not starting 0 or 1, Verhoeff checksum; personal email format and not an Oncare address;
+Indian mobile; IFSC format and an account number of 9 to 18 digits; references need a phone or email. Each is compared
+with the value in the HR record and flagged when it differs. HR sees all employees with progress and a filter
+(waiting for HR, needs correction, fully verified, not started).
+
+Employee fields this uses: pan_number, custom_aadhaar_number, personal_email, cell_number, current_address, bank_name,
+bank_ac_no, company_email, prefered_email.
+
+## 4. Not yet read
+
+ID Cards, Celebrations, Probation, My Leave Balance (blocks); the workspaces Tenure, Intern Attendance, India Payroll,
+Tax & Benefits, Expenses, Performance, Recruitment, HR Setup; and the page images of the 14 policies (the leave,
+attendance, probation, travel and flexi policies matter most for the numbers above).
+
+## 5. Suggested order
+
+1. DONE: leave types now follow the Leave Policy (read from its five page images): EL 18 (carry/accumulation cap 30), CL 6 (max 2 days in a month), SL 6, maternity 182 days, paternity 14, miscarriage 42, tubectomy 14, adoption 84, comp off to be used within 2 months, LOP. Rules a leave type cannot hold (EL only after probation, CL not joined to EL/SL, sick certificate over 2 days, EL paid out only at exit) are written in each description. Applied to the dev database too.
+2. Payroll rules: 26th to 25th LOP window, promoters exempt, joiners after the 25th held, editable LOP sheet.
+3. Policies with acceptance (the data and the accept flow are small and self-contained).
+4. BGV.
+5. The rest once read.
