@@ -16,3 +16,4 @@ export * from "./onboarding-dto";
 export * from "./asset-dto";
 export * from "./helpdesk-dto";
 export * from "./report-dto";
+export * from "./policy-dto";

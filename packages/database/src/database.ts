@@ -35,6 +35,8 @@ export class Database {
   readonly attendanceEvent: Repo<T.AttendanceEventRow>;
   readonly attendanceDay: Repo<T.AttendanceDayRow>;
   readonly holiday: Repo<T.HolidayRow>;
+  readonly companyPolicy: Repo<T.CompanyPolicyRow>;
+  readonly policyAcknowledgement: Repo<T.PolicyAcknowledgementRow>;
   readonly leaveType: Repo<T.LeaveTypeRow>;
   readonly leaveLedger: Repo<T.LeaveLedgerRow>;
   readonly leaveRequest: Repo<T.LeaveRequestRow>;
@@ -86,6 +88,8 @@ export class Database {
     this.attendanceEvent = r("AttendanceEvent", s.attendanceEventSchema);
     this.attendanceDay = r("AttendanceDay", s.attendanceDaySchema);
     this.holiday = r("Holiday", s.holidaySchema);
+    this.companyPolicy = r("CompanyPolicy", s.companyPolicySchema);
+    this.policyAcknowledgement = r("PolicyAcknowledgement", s.policyAcknowledgementSchema);
     this.leaveType = r("LeaveType", s.leaveTypeSchema);
     this.leaveLedger = r("LeaveLedger", s.leaveLedgerSchema);
     this.leaveRequest = r("LeaveRequest", s.leaveRequestSchema);
@@ -116,7 +120,7 @@ export class Database {
     this.ticket = r("Ticket", s.ticketSchema);
     this.repos = [
       this.organization, this.legalEntity, this.centre, this.department, this.designation, this.user, this.role,
-      this.userRoleAssignment, this.session, this.loginHistory, this.passwordResetToken, this.employee, this.employment, this.auditLog, this.attendanceEvent, this.attendanceDay, this.holiday, this.leaveType, this.leaveLedger, this.leaveRequest, this.regularization, this.shift, this.rosterEntry, this.documentType, this.employeeDocument, this.customField, this.approvalPolicy, this.notification, this.separation, this.letterTemplate, this.expenseCategory, this.expenseClaim, this.salaryStructure, this.payrollRun, this.payslip, this.performanceCycle, this.performanceReview, this.performanceGoal, this.jobOpening, this.jobApplication, this.interview, this.onboardingTemplate, this.onboarding, this.asset, this.ticket,
+      this.userRoleAssignment, this.session, this.loginHistory, this.passwordResetToken, this.employee, this.employment, this.auditLog, this.attendanceEvent, this.attendanceDay, this.holiday, this.leaveType, this.leaveLedger, this.leaveRequest, this.regularization, this.shift, this.rosterEntry, this.documentType, this.employeeDocument, this.customField, this.approvalPolicy, this.notification, this.separation, this.letterTemplate, this.expenseCategory, this.expenseClaim, this.salaryStructure, this.payrollRun, this.payslip, this.performanceCycle, this.performanceReview, this.performanceGoal, this.jobOpening, this.jobApplication, this.interview, this.onboardingTemplate, this.onboarding, this.asset, this.ticket, this.companyPolicy, this.policyAcknowledgement,
     ] as Repo<{ id: string }>[];
   }
 

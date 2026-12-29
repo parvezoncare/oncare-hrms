@@ -25,6 +25,7 @@ import {
   Target,
   ClipboardCheck,
   CalendarClock,
+  BookOpen,
   UserSearch,
   MessagesSquare,
   ListChecks,
@@ -146,6 +147,10 @@ export const NAV: NavGroup[] = [
   {
     label: "Reports",
     items: [{ label: "Reports", href: "/reports", icon: BarChart3, permission: "report:read", keywords: ["headcount", "attrition", "payroll cost", "leave report", "download", "csv", "analytics"] }],
+  },
+  {
+    label: "Policies",
+    items: [{ label: "Policies", href: "/policies", icon: BookOpen, permission: "policy:read", keywords: ["code of conduct", "leave policy", "posh", "whistle blower", "acceptance", "handbook"] }],
   },
   {
     label: "Organization",

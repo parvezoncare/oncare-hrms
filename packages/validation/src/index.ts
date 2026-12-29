@@ -18,3 +18,4 @@ export * from "./onboarding";
 export * from "./asset";
 export * from "./helpdesk";
 export * from "./report";
+export * from "./policy";

@@ -18,6 +18,8 @@ export default function AppLayout() {
         <Stack.Screen name="helpdesk/index" options={{ title: "Helpdesk" }} />
         <Stack.Screen name="helpdesk/new" options={{ title: "Raise a ticket", presentation: "modal" }} />
         <Stack.Screen name="helpdesk/[id]" options={{ title: "Ticket" }} />
+        <Stack.Screen name="policies/index" options={{ title: "Policies" }} />
+        <Stack.Screen name="policies/[id]" options={{ title: "Policy" }} />
       </Stack>
     </>
   );

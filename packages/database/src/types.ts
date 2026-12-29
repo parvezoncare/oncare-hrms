@@ -449,6 +449,34 @@ export interface AttendanceDayRow {
 export type HolidayType = "PUBLIC" | "OPTIONAL";
 
 /** A day off for the whole company or for chosen centres (an empty `centreIds` means every centre). */
+export interface CompanyPolicyRow {
+  id: string;
+  organizationId: string;
+  title: string;
+  category: string | null;
+  version: string | null;
+  effectiveDate: string | null;
+  mandatory: boolean;
+  published: boolean;
+  summary: string | null;
+  content: string;
+  createdById: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** One employee's acceptance of one version of a policy. */
+export interface PolicyAcknowledgementRow {
+  id: string;
+  organizationId: string;
+  policyId: string;
+  policyVersion: string | null;
+  employeeId: string;
+  acknowledgedAt: Date;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export interface HolidayRow {
   id: string;
   organizationId: string;

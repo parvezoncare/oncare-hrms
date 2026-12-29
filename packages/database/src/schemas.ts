@@ -435,6 +435,39 @@ export const holidaySchema = new Schema(
 holidaySchema.index({ organizationId: 1, date: 1, name: 1 }, { unique: true });
 holidaySchema.index({ organizationId: 1, date: 1 });
 
+export const companyPolicySchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    title: str(),
+    category: nullable(String),
+    version: nullable(String),
+    effectiveDate: nullable(String),
+    mandatory: { type: Boolean, default: true },
+    published: { type: Boolean, default: false },
+    summary: nullable(String),
+    content: str(),
+    createdById: ref(false),
+  },
+  stamped,
+);
+companyPolicySchema.index({ organizationId: 1, published: 1 });
+
+/** One employee's acceptance of one version of a policy. A new version needs a new acceptance. */
+export const policyAcknowledgementSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    policyId: ref(),
+    policyVersion: nullable(String),
+    employeeId: ref(),
+    acknowledgedAt: { type: Date, required: true },
+  },
+  stamped,
+);
+policyAcknowledgementSchema.index({ policyId: 1, employeeId: 1, policyVersion: 1 }, { unique: true });
+policyAcknowledgementSchema.index({ employeeId: 1 });
+
 const REQUEST_STATUS = ["PENDING", "APPROVED", "REJECTED", "CANCELLED"] as const;
 
 export const leaveTypeSchema = new Schema(

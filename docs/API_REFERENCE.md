@@ -301,3 +301,15 @@ Permission: `report:read` (HR Admin, Finance Admin, Super Admin). A report that 
 |---|---|---|
 | GET | `/reports` | The reports the caller may open: `headcount`, `movement` (joiners, leavers, attrition), `leave`, `payroll`, `expenses`, `recruitment`, `assets`, `helpdesk` |
 | GET | `/reports/:key?from&to&centreId&format=json or csv` | `{ title, scope, columns, rows, totals, notes }`, or a spreadsheet download. The default period is the last 90 days. Opening or downloading a report is audited |
+
+## Policies
+Permissions: `policy:read` (every role, like `holiday:read`), `policy:manage` (HR Admin and Super Admin: write, publish, delete, see acceptance). Content is plain text, authored by HR, not the scanned PDFs Frappe HR used.
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/policies` | read. Published policies, mandatory first; HR (manage) also sees drafts. Each item carries the caller's own `accepted`/`acceptedOn` for its current `version` |
+| GET | `/policies/:id` | read. 404 for a draft unless the caller has manage |
+| POST | `/policies/:id/accept` | read. Records acceptance of the policy's current version for the caller's own employee record. Calling it again when already accepted changes nothing (409 `NO_EMPLOYEE_PROFILE` with no linked employee) |
+| GET | `/policies/:id/status` | manage. `{ policy, accepted, total, pending }`: active employees (status ACTIVE or ON_NOTICE) who have not accepted the current version |
+| POST | `/policies` `{ title, category?, version?, effectiveDate?, mandatory, published, summary?, content }` | manage |
+| PUT | `/policies/:id` | manage. Changing `version` makes every existing acceptance stale (they were recorded against the old version), so everyone must accept again |
+| DELETE | `/policies/:id` | manage. Also removes every acceptance of it |

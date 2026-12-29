@@ -42,7 +42,8 @@ export default function MoreScreen() {
         <Row divider icon="notifications-outline" label="Notifications" value={n > 0 ? <Badge tone="primary">{`${n} new`}</Badge> : undefined} onPress={() => router.push("/notifications")} />
         <Row divider icon="calendar-outline" label="My attendance" onPress={() => router.push("/attendance")} />
         <Row divider icon="laptop-outline" label="My assets" onPress={() => router.push("/assets")} />
-        <Row icon="chatbubble-ellipses-outline" label="Helpdesk" onPress={() => router.push("/helpdesk")} />
+        <Row divider icon="chatbubble-ellipses-outline" label="Helpdesk" onPress={() => router.push("/helpdesk")} />
+        <Row icon="book-outline" label="Policies" onPress={() => router.push("/policies")} />
       </Card>
       <SectionLabel>Account</SectionLabel>
       <Card style={{ gap: 14 }}>

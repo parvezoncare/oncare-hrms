@@ -99,6 +99,10 @@ export const PERMISSION_CATALOG = {
     "holiday:read": "View the holiday calendar",
     "holiday:manage": "Create, edit and delete holidays",
   },
+  policy: {
+    "policy:read": "Read company policies and accept the mandatory ones",
+    "policy:manage": "Create, edit and publish company policies, and see who has accepted them",
+  },
   user: {
     "user:read": "View user accounts and login history",
     "user:manage": "Create, disable and unlock user accounts",
