@@ -58,6 +58,8 @@ import type {
   HolidayDto,
   MyPolicyDto,
   PolicyAcceptanceStatusDto,
+  BgvRecordDto,
+  BgvStatusRowDto,
   LeaveBalancesDto,
   LeaveRequestDto,
   LeaveTypeDto,
@@ -328,6 +330,13 @@ export function createEndpoints(c: ApiClient) {
       create: (body: unknown) => c.post<MyPolicyDto>("/policies", body),
       update: (id: string, body: unknown) => c.put<MyPolicyDto>(`/policies/${id}`, body),
       remove: (id: string) => c.delete<void>(`/policies/${id}`),
+    },
+    bgv: {
+      get: (employeeId: string) => c.get<BgvRecordDto>(`/employees/${employeeId}/bgv`),
+      consent: (employeeId: string) => c.post<BgvRecordDto>(`/employees/${employeeId}/bgv/consent`, {}),
+      submit: (employeeId: string, form: FormData) => c.post<BgvRecordDto>(`/employees/${employeeId}/bgv/items`, form as unknown as object),
+      verify: (employeeId: string, checkType: string, body: unknown) => c.post<BgvRecordDto>(`/employees/${employeeId}/bgv/items/${checkType}/verify`, body),
+      status: (filter?: string) => c.get<BgvStatusRowDto[]>("/bgv/status", filter ? { filter } : undefined),
     },
     attendance: {
       punch: (body: { latitude?: number | null; longitude?: number | null; accuracy?: number | null; place?: string | null; source?: "WEB" | "MOBILE"; selfie?: string | null }) => c.post<AttendanceTodayDto>("/attendance/punch", body),

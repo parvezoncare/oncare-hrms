@@ -153,6 +153,10 @@ export const NAV: NavGroup[] = [
     items: [{ label: "Policies", href: "/policies", icon: BookOpen, permission: "policy:read", keywords: ["code of conduct", "leave policy", "posh", "whistle blower", "acceptance", "handbook"] }],
   },
   {
+    label: "Background verification",
+    items: [{ label: "Background verification", href: "/bgv", icon: ShieldCheck, permission: "bgv:verify", keywords: ["bgv", "pan", "aadhaar", "police verification", "reference check", "consent"] }],
+  },
+  {
     label: "Organization",
     items: [
       { label: "Company profile", href: "/organization", icon: Settings, permission: "organization:read", keywords: ["settings", "branding", "pan", "tan", "gst", "company"], exact: true },

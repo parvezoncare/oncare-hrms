@@ -20,6 +20,7 @@ export default function AppLayout() {
         <Stack.Screen name="helpdesk/[id]" options={{ title: "Ticket" }} />
         <Stack.Screen name="policies/index" options={{ title: "Policies" }} />
         <Stack.Screen name="policies/[id]" options={{ title: "Policy" }} />
+        <Stack.Screen name="bgv/index" options={{ title: "Background verification" }} />
       </Stack>
     </>
   );

@@ -16,7 +16,7 @@ export const MAX_DOCUMENT_BYTES = 8 * 1024 * 1024;
 const MAX_PER_EMPLOYEE = 100;
 
 /** What we accept, identified by the file's own first bytes, never by the name or the type the browser claims. */
-const KINDS: { mime: string; ext: string; matches: (b: Buffer) => boolean }[] = [
+export const KINDS: { mime: string; ext: string; matches: (b: Buffer) => boolean }[] = [
   { mime: "application/pdf", ext: "pdf", matches: (b) => b.subarray(0, 5).toString("latin1") === "%PDF-" },
   { mime: "image/jpeg", ext: "jpg", matches: (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
   { mime: "image/png", ext: "png", matches: (b) => b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) },
@@ -25,7 +25,7 @@ const KINDS: { mime: string; ext: string; matches: (b: Buffer) => boolean }[] = 
 ];
 
 /** A file name that is safe to show and to put in a download header. */
-const cleanName = (name: string) => name.replace(/[\\/\r\n"]/g, "_").replace(/[^\x20-\x7e\u00a0-\uffff]/g, "_").trim().slice(0, 120) || "document";
+export const cleanName = (name: string) => name.replace(/[\\/\r\n"]/g, "_").replace(/[^\x20-\x7e\u00a0-\uffff]/g, "_").trim().slice(0, 120) || "document";
 
 const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 

@@ -45,6 +45,8 @@ export class Database {
   readonly rosterEntry: Repo<T.RosterEntryRow>;
   readonly documentType: Repo<T.DocumentTypeRow>;
   readonly employeeDocument: Repo<T.EmployeeDocumentRow>;
+  readonly bgvRecord: Repo<T.BgvRecordRow>;
+  readonly bgvItem: Repo<T.BgvItemRow>;
   readonly customField: Repo<T.CustomFieldRow>;
   readonly approvalPolicy: Repo<T.ApprovalPolicyRow>;
   readonly notification: Repo<T.NotificationRow>;
@@ -98,6 +100,8 @@ export class Database {
     this.rosterEntry = r("RosterEntry", s.rosterEntrySchema);
     this.documentType = r("DocumentType", s.documentTypeSchema);
     this.employeeDocument = r("EmployeeDocument", s.employeeDocumentSchema);
+    this.bgvRecord = r("BgvRecord", s.bgvRecordSchema);
+    this.bgvItem = r("BgvItem", s.bgvItemSchema);
     this.customField = r("CustomField", s.customFieldSchema);
     this.approvalPolicy = r("ApprovalPolicy", s.approvalPolicySchema);
     this.notification = r("Notification", s.notificationSchema);
@@ -120,7 +124,7 @@ export class Database {
     this.ticket = r("Ticket", s.ticketSchema);
     this.repos = [
       this.organization, this.legalEntity, this.centre, this.department, this.designation, this.user, this.role,
-      this.userRoleAssignment, this.session, this.loginHistory, this.passwordResetToken, this.employee, this.employment, this.auditLog, this.attendanceEvent, this.attendanceDay, this.holiday, this.leaveType, this.leaveLedger, this.leaveRequest, this.regularization, this.shift, this.rosterEntry, this.documentType, this.employeeDocument, this.customField, this.approvalPolicy, this.notification, this.separation, this.letterTemplate, this.expenseCategory, this.expenseClaim, this.salaryStructure, this.payrollRun, this.payslip, this.performanceCycle, this.performanceReview, this.performanceGoal, this.jobOpening, this.jobApplication, this.interview, this.onboardingTemplate, this.onboarding, this.asset, this.ticket, this.companyPolicy, this.policyAcknowledgement,
+      this.userRoleAssignment, this.session, this.loginHistory, this.passwordResetToken, this.employee, this.employment, this.auditLog, this.attendanceEvent, this.attendanceDay, this.holiday, this.leaveType, this.leaveLedger, this.leaveRequest, this.regularization, this.shift, this.rosterEntry, this.documentType, this.employeeDocument, this.customField, this.approvalPolicy, this.notification, this.separation, this.letterTemplate, this.expenseCategory, this.expenseClaim, this.salaryStructure, this.payrollRun, this.payslip, this.performanceCycle, this.performanceReview, this.performanceGoal, this.jobOpening, this.jobApplication, this.interview, this.onboardingTemplate, this.onboarding, this.asset, this.ticket, this.companyPolicy, this.policyAcknowledgement, this.bgvRecord, this.bgvItem,
     ] as Repo<{ id: string }>[];
   }
 

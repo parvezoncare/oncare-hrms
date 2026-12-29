@@ -610,6 +610,45 @@ export const rosterEntrySchema = new Schema(
 rosterEntrySchema.index({ employeeId: 1, date: 1 }, { unique: true });
 rosterEntrySchema.index({ organizationId: 1, date: 1 });
 
+/** One employee's consent for background verification. The checklist itself lives in BgvItem. */
+export const bgvRecordSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    employeeId: ref(),
+    consent: { type: Boolean, default: false },
+    consentOn: nullable(Date),
+  },
+  stamped,
+);
+bgvRecordSchema.index({ organizationId: 1, employeeId: 1 }, { unique: true });
+
+/** One check (PAN, Aadhaar, a reference, ...) for one employee. */
+export const bgvItemSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    employeeId: ref(),
+    checkType: str(),
+    value: nullable(String),
+    fileKey: nullable(String),
+    fileName: nullable(String),
+    mimeType: nullable(String),
+    sizeBytes: nullable(Number),
+    notApplicable: { type: Boolean, default: false },
+    status: { ...oneOf(["PENDING", "VERIFIED", "REJECTED", "WAIVED"]), default: "PENDING" },
+    mismatch: { type: Boolean, default: false },
+    mismatchNote: nullable(String),
+    hrRemarks: nullable(String),
+    verifiedById: ref(false),
+    verifiedAt: nullable(Date),
+    submittedAt: nullable(Date),
+  },
+  stamped,
+);
+bgvItemSchema.index({ employeeId: 1, checkType: 1 }, { unique: true });
+bgvItemSchema.index({ organizationId: 1, status: 1 });
+
 export const documentTypeSchema = new Schema(
   {
     _id: id,

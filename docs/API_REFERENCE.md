@@ -313,3 +313,14 @@ Permissions: `policy:read` (every role, like `holiday:read`), `policy:manage` (H
 | POST | `/policies` `{ title, category?, version?, effectiveDate?, mandatory, published, summary?, content }` | manage |
 | PUT | `/policies/:id` | manage. Changing `version` makes every existing acceptance stale (they were recorded against the old version), so everyone must accept again |
 | DELETE | `/policies/:id` | manage. Also removes every acceptance of it |
+
+## Background verification (BGV)
+Permissions: `bgv:read` (own record, and HR's `bgv:verify` also reads anyone in scope), `bgv:submit` (Employee role only: give consent, fill in your own items), `bgv:verify` (HR Admin, HR Executive: verify, reject, waive, and the status dashboard). The 13 checks are fixed by the catalog in `@peopleos/business-rules` (`BGV_CHECK_TYPES`): PAN, Aadhaar, personal email, personal mobile, address proof, highest education certificate, bank proof and both references are mandatory; other education certificates, previous employment letter, last 3 months' payslips and police verification are optional (an employee can mark them not applicable).
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/bgv/status` | verify. `?filter=NOT_STARTED\|WAITING_FOR_HR\|NEEDS_CORRECTION\|FULLY_VERIFIED`. Every employee in scope with their consent, verified/total count and overall status |
+| GET | `/employees/:id/bgv` | read. Consent, all 13 items (synthesized even before anything is submitted), progress counts and overall status |
+| POST | `/employees/:id/bgv/consent` | submit, self only. Idempotent |
+| POST | `/employees/:id/bgv/items` (multipart: `checkType`, optional `value`, `notApplicable`, optional `file`) | submit, self only. 409 without consent first. Format is checked on submit (PAN, Aadhaar Verhoeff checksum, mobile, email, IFSC + account number, a phone or email for a reference); the value is also compared with the employee's own profile (PAN's surname letter, PAN/Aadhaar by blind index, email, mobile, IFSC, account's last 4 digits, current address) and flagged (not blocked) when it differs. An item already `VERIFIED` or `WAIVED` cannot be resubmitted (409); a `REJECTED` one can |
+| POST | `/employees/:id/bgv/items/:checkType/verify` `{ status: VERIFIED\|REJECTED\|WAIVED, remarks? }` | verify, never on your own record. `remarks` required for `REJECTED` |
+| GET | `/employees/:id/bgv/items/:checkType/file` | read. Streams the attached file, same storage and type-sniffing as Documents |

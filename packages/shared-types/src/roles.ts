@@ -103,6 +103,8 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
       "holiday:manage",
       "policy:read",
       "policy:manage",
+      "bgv:read",
+      "bgv:verify",
       "user:read",
       "user:manage",
       "role:read",
@@ -114,7 +116,7 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
     description: "Day-to-day HR operations for the assigned scope.",
     defaultScope: "CENTRE",
     // User-account administration is organization-wide, so it is not part of a centre-scoped role.
-    permissions: [...ORG_READ, "employee:read", "employee:create", "employee:update", "attendance:punch", "attendance:read", "attendance:manage", "attendance:approve", "shift:manage", "document:read", "document:upload", "document:verify", "leave:apply", "leave:read", "leave:approve", "expense:claim", "payroll:view", "performance:participate", "onboarding:participate", "helpdesk:raise", "performance:review", "recruitment:read", "recruitment:interview", "onboarding:manage", "helpdesk:manage", "holiday:read", "policy:read"],
+    permissions: [...ORG_READ, "employee:read", "employee:create", "employee:update", "attendance:punch", "attendance:read", "attendance:manage", "attendance:approve", "shift:manage", "document:read", "document:upload", "document:verify", "leave:apply", "leave:read", "leave:approve", "expense:claim", "payroll:view", "performance:participate", "onboarding:participate", "helpdesk:raise", "performance:review", "recruitment:read", "recruitment:interview", "onboarding:manage", "helpdesk:manage", "holiday:read", "policy:read", "bgv:read", "bgv:verify"],
   },
   {
     key: "FINANCE_ADMIN",
@@ -142,7 +144,7 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
     name: "Employee",
     description: "Self-service access to own profile and requests.",
     defaultScope: "SELF",
-    permissions: ["employee:read", "attendance:punch", "document:read", "document:upload", "leave:apply", "expense:claim", "payroll:view", "performance:participate", "onboarding:participate", "helpdesk:raise", "holiday:read", "policy:read"],
+    permissions: ["employee:read", "attendance:punch", "document:read", "document:upload", "leave:apply", "expense:claim", "payroll:view", "performance:participate", "onboarding:participate", "helpdesk:raise", "holiday:read", "policy:read", "bgv:read", "bgv:submit"],
   },
   {
     key: "RECRUITER",

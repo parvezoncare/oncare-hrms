@@ -625,6 +625,42 @@ export interface RosterEntryRow {
 
 export type DocumentStatus = "PENDING" | "VERIFIED" | "REJECTED";
 
+/** One employee's consent for background verification. */
+export interface BgvRecordRow {
+  id: string;
+  organizationId: string;
+  employeeId: string;
+  consent: boolean;
+  consentOn: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type BgvItemStatus = "PENDING" | "VERIFIED" | "REJECTED" | "WAIVED";
+
+/** One check (PAN, Aadhaar, a reference, ...) for one employee. */
+export interface BgvItemRow {
+  id: string;
+  organizationId: string;
+  employeeId: string;
+  checkType: string;
+  value: string | null;
+  fileKey: string | null;
+  fileName: string | null;
+  mimeType: string | null;
+  sizeBytes: number | null;
+  notApplicable: boolean;
+  status: BgvItemStatus;
+  mismatch: boolean;
+  mismatchNote: string | null;
+  hrRemarks: string | null;
+  verifiedById: string | null;
+  verifiedAt: Date | null;
+  submittedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export interface DocumentTypeRow {
   id: string;
   organizationId: string;

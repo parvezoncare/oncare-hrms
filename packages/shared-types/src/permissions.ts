@@ -103,6 +103,11 @@ export const PERMISSION_CATALOG = {
     "policy:read": "Read company policies and accept the mandatory ones",
     "policy:manage": "Create, edit and publish company policies, and see who has accepted them",
   },
+  bgv: {
+    "bgv:read": "View your own background verification record, and its items",
+    "bgv:submit": "Give consent and submit your own background verification items",
+    "bgv:verify": "See every employee's background verification progress, and verify, reject or waive items",
+  },
   user: {
     "user:read": "View user accounts and login history",
     "user:manage": "Create, disable and unlock user accounts",
