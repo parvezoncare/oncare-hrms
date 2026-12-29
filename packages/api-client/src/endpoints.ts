@@ -214,6 +214,7 @@ export function createEndpoints(c: ApiClient) {
       calculate: (id: string) => c.post<PayrollRunDetailDto>(`/payroll/runs/${id}/calculate`, {}),
       finalize: (id: string) => c.post<PayrollRunDetailDto>(`/payroll/runs/${id}/finalize`, {}),
       adjust: (payslipId: string, body: unknown) => c.put<PayrollRunDetailDto>(`/payroll/payslips/${payslipId}/adjustments`, body),
+      release: (payslipId: string) => c.post<PayslipDto>(`/payroll/payslips/${payslipId}/release`, {}),
       mine: () => c.get<{ items: PayslipDto[] }>("/payroll/me"),
       payslip: (id: string) => c.get<PayslipDto>(`/payroll/payslips/${id}`),
     },

@@ -1,7 +1,8 @@
 import { Inject, Injectable } from "@nestjs/common";
-import type { AttendanceDayRow, AttendanceEventRow, CentreRow, Tx } from "@peopleos/database";
+import type { AttendanceDayRow, AttendanceEventRow, CentreRow, EmployeeRow, Tx } from "@peopleos/database";
 import {
   DEFAULT_POLICY,
+  attendanceCycleRange,
   datesBetween,
   deriveDay,
   distanceMetres,
@@ -242,11 +243,10 @@ export class AttendanceService {
 
   private currentMonth = () => istDateKey(new Date()).slice(0, 7);
 
-  /** One employee's month, with implied weekly offs and absences filled in. */
-  private async monthFor(employeeId: string, month: string): Promise<AttendanceMonthDto> {
+  /** The day-by-day status for one employee over an explicit date range, with implied weekly offs and absences filled in. */
+  private async daysFor(employeeId: string, from: string, to: string): Promise<{ employee: EmployeeRow; days: AttendanceDayDto[] }> {
     const employee = await this.db.employee.findByIdOrThrow(employeeId);
     const centre = await this.centreOfEmployee(employeeId);
-    const { from, to } = monthRange(month);
     const resolver = await this.shifts.resolver([employee], new Map(centre ? [[employeeId, centre]] : []), from, to);
     const rows = await this.db.attendanceDay.findMany({ where: { employeeId, date: { $gte: from, $lte: to } } });
     const byDate = new Map(rows.map((r) => [r.date, r]));
@@ -277,6 +277,13 @@ export class AttendanceService {
       if (date === today) return dayDto(date, null, null);
       return dayDto(date, null, "ABSENT", false);
     });
+    return { employee, days };
+  }
+
+  /** One employee's calendar month, with a summary. Used for the attendance screens, not for payroll (see `lossOfPay`). */
+  private async monthFor(employeeId: string, month: string): Promise<AttendanceMonthDto> {
+    const { from, to } = monthRange(month);
+    const { employee, days } = await this.daysFor(employeeId, from, to);
     const summary: AttendanceSummaryDto = { present: 0, halfDay: 0, absent: 0, weeklyOff: 0, holiday: 0, leave: 0, late: 0, workedMinutes: 0 };
     for (const d of days) {
       if (d.status === "PRESENT") summary.present++;
@@ -292,16 +299,18 @@ export class AttendanceService {
   }
 
   /**
-   * Days payroll does not pay for in a month: absences, half days and unpaid leave, counted up to
-   * `until` when given (the last working day of someone who left). Callers must check who is asking.
+   * Days payroll does not pay for: absences, half days and unpaid leave. Counted over Oncare's
+   * attendance cycle (the 26th of the previous month to the 25th of this one), not the calendar
+   * month that salary covers, so a late absence is caught by next month's payroll instead of being
+   * missed. Clipped to `until` when given (the last working day of someone who left).
    */
   async lossOfPay(employeeId: string, month: string, until?: string): Promise<{ absent: number; halfDays: number; unpaidLeave: number }> {
-    const m = await this.monthFor(employeeId, month);
-    const days = until ? m.days.filter((d) => d.date <= until) : m.days;
+    const { from, to } = attendanceCycleRange(month);
+    const { days: allDays } = await this.daysFor(employeeId, from, to);
+    const days = until ? allDays.filter((d) => d.date <= until) : allDays;
     let unpaidLeave = 0;
     const onLeave = days.filter((d) => d.status === "LEAVE");
     if (onLeave.length > 0) {
-      const { from, to } = monthRange(month);
       const leaves = await this.db.leaveRequest.findMany({ where: { employeeId, status: "APPROVED", kind: "LEAVE", fromDate: { $lte: to }, toDate: { $gte: from } } });
       const types = new Map((leaves.length ? await this.db.leaveType.findMany({ where: { id: { $in: [...new Set(leaves.map((l) => l.leaveTypeId))] } } }) : []).map((t) => [t.id, t]));
       for (const d of onLeave) {

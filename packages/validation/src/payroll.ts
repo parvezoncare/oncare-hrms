@@ -22,6 +22,8 @@ export const salaryStructureInputSchema = z
     pfApplicable: flag.default(false),
     esiApplicable: flag.default(false),
     ptApplicable: flag.default(false),
+    /** Paid in full regardless of attendance, for example a promoter or founder. */
+    payWithoutAttendance: flag.default(false),
     note: optionalText(300),
   })
   .strict();
@@ -43,6 +45,11 @@ export const payslipAdjustmentsSchema = z.object({
   /** Days not paid, to use instead of what attendance says. Blank to go back to attendance. */
   lopDays: z
     .union([z.literal(""), z.null(), z.coerce.number().min(0).max(31)])
+    .optional()
+    .transform((v) => (v === "" || v === null || v === undefined ? null : v)),
+  /** Whether this payout is held for next month's payroll, instead of what joining date implies. Blank to go back to that. */
+  hold: z
+    .union([z.literal(""), z.null(), z.boolean(), z.enum(["true", "false"]).transform((v) => v === "true")])
     .optional()
     .transform((v) => (v === "" || v === null || v === undefined ? null : v)),
 });

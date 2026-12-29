@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { Text } from "@/ui/text";
 import { monthLabel, money } from "@/lib/format";
 import { api, errorMessage } from "@/lib/session";
-import { Body, Card, Divider, ErrorBox, Hero, Loading, Screen, SectionLabel } from "@/ui/kit";
+import { Badge, Body, Card, Divider, ErrorBox, Hero, Loading, Screen, SectionLabel } from "@/ui/kit";
 import { colors } from "@/ui/theme";
 
 function Line({ label, amount, bold }: { label: string; amount: number; bold?: boolean }) {
@@ -36,6 +36,12 @@ export default function PayslipScreen() {
               <Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "500" }}>{`${p.paidDays} of ${p.monthDays} days paid`}</Text>
             </View>
           </Hero>
+          {p.held ? (
+            <Card style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <Badge tone="warning">Held</Badge>
+              <Body small muted>This amount is paid with next month&apos;s payroll, because you joined after the 25th.</Body>
+            </Card>
+          ) : null}
           <SectionLabel>Earnings</SectionLabel>
           <Card style={{ gap: 0 }}>
             {p.earnings.map((e) => (

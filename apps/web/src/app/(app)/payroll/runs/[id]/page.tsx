@@ -38,17 +38,18 @@ interface Line {
 function AdjustDialog({ slip, runId, onClose }: { slip: PayslipDto; runId: string; onClose: () => void }) {
   const qc = useQueryClient();
   const [lop, setLop] = useState(slip.lopOverride === null ? "" : String(slip.lopOverride));
+  const [hold, setHold] = useState(slip.holdOverride === null ? "" : String(slip.holdOverride));
   const [lines, setLines] = useState<Line[]>(slip.adjustments.map((a) => ({ kind: a.kind, label: a.label, amount: String(a.amount) })));
   const [error, setError] = useState<string | null>(null);
   const save = useMutation({
     mutationFn: () => {
-      const parsed = payslipAdjustmentsSchema.safeParse({ lopDays: lop, adjustments: lines });
+      const parsed = payslipAdjustmentsSchema.safeParse({ lopDays: lop, hold, adjustments: lines });
       if (!parsed.success) {
         setError(parsed.error.issues[0]?.message ?? "Check the amounts.");
         throw new Error("");
       }
       setError(null);
-      return api.payroll.adjust(slip.id, { lopDays: lop, adjustments: lines });
+      return api.payroll.adjust(slip.id, { lopDays: lop, hold, adjustments: lines });
     },
     onSuccess: (r) => {
       qc.setQueryData(["payroll", "run", runId], r);
@@ -81,6 +82,13 @@ function AdjustDialog({ slip, runId, onClose }: { slip: PayslipDto; runId: strin
           <DialogBody className="space-y-4">
             <Field label="Days not paid" htmlFor="a-lop" help={`Attendance says ${slip.lopAuto}. Leave blank to use that.`}>
               <Input id="a-lop" inputMode="decimal" value={lop} onChange={(e) => setLop(e.target.value)} className="max-w-40" />
+            </Field>
+            <Field label="Hold this payout" htmlFor="a-hold" help={`Joining says ${slip.holdAuto ? "yes (after the 25th), paid with next month's payroll" : "no"}. Leave blank to use that.`}>
+              <Select id="a-hold" value={hold} onChange={(e) => setHold(e.target.value)} className="max-w-40">
+                <option value="">Use attendance</option>
+                <option value="true">Yes, hold it</option>
+                <option value="false">No, pay now</option>
+              </Select>
             </Field>
             <div>
               <p className="mb-2 text-[13px] font-medium">Extra additions and deductions</p>
@@ -151,6 +159,15 @@ export default function PayrollRunPage() {
       toast.error(errorMessage(e));
     },
   });
+  const release = useMutation({
+    mutationFn: (payslipId: string) => api.payroll.release(payslipId),
+    onSuccess: (slip, payslipId) => {
+      qc.setQueryData<PayrollRunDetailDto | undefined>(["payroll", "run", id], (prev) => (prev ? { ...prev, payslips: prev.payslips.map((p) => (p.id === payslipId ? slip : p)) } : prev));
+      void qc.invalidateQueries({ queryKey: ["payroll", "runs"] });
+      toast.success(`Released ${slip.employee.name}'s held payout`);
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
   const remove = useMutation({
     mutationFn: () => api.payroll.deleteRun(id),
     onSuccess: () => {
@@ -174,7 +191,11 @@ export default function PayrollRunPage() {
       header: "Employee",
       cell: (p) => (
         <div>
-          <div className="font-medium">{p.employee.name}</div>
+          <div className="flex items-center gap-2">
+            <span className="font-medium">{p.employee.name}</span>
+            {p.held && <Badge tone="warning">Held, paid next month</Badge>}
+            {p.holdAuto && p.releasedAt && <Badge tone="success">Released</Badge>}
+          </div>
           <div className="text-xs text-subtle">{[p.employee.employeeCode, p.employee.centre].filter(Boolean).join(" · ")}</div>
           {p.warnings.map((w) => (
             <div key={w} className="mt-1 flex items-start gap-1 text-xs text-warning">
@@ -212,6 +233,11 @@ export default function PayrollRunPage() {
           {draft && (
             <Button size="sm" variant="secondary" aria-label={`Adjust payslip of ${p.employee.name}`} onClick={() => setAdjusting(p)}>
               Adjust
+            </Button>
+          )}
+          {!draft && p.held && (
+            <Button size="sm" variant="secondary" loading={release.isPending && release.variables === p.id} aria-label={`Release held payout for ${p.employee.name}`} onClick={() => release.mutate(p.id)}>
+              Release
             </Button>
           )}
         </div>
@@ -255,12 +281,13 @@ export default function PayrollRunPage() {
               </>
             }
           />
-          <section aria-label="Totals" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+          <section aria-label="Totals" className="grid grid-cols-2 gap-3 lg:grid-cols-6">
             <Stat label="People paid" value={String(d.run.employees)} />
             <Stat label="Gross" value={money(d.run.gross)} />
             <Stat label="Deductions" value={money(d.run.deductions)} />
             <Stat label="Net pay" value={money(d.run.net)} />
             <Stat label="PF and ESI by the company" value={money(d.run.employerContributions)} />
+            <Stat label="Held for next month" value={String(d.run.held)} />
           </section>
           {d.skipped.length > 0 && (
             <div role="status" className="rounded-lg border border-warning/30 bg-warning-soft p-3 text-[13px]">
@@ -284,7 +311,8 @@ export default function PayrollRunPage() {
                 <DialogHeader>
                   <DialogTitle>Make payroll final?</DialogTitle>
                   <DialogDescription>
-                    {d.run.employees} payslips, net pay {money(d.run.net)}. Employees can then see their payslips and are told by email. Approved expense claims in this payroll are marked as paid. A final payroll cannot be changed.
+                    {d.run.employees} payslips, net pay {money(d.run.net)}. Employees can then see their payslips and are told by email. Approved expense claims in this payroll are marked as paid
+                    {d.run.held > 0 ? `, except for ${d.run.held} held for next month (joined after the 25th)` : ""}. A final payroll cannot be changed.
                   </DialogDescription>
                 </DialogHeader>
                 <DialogFooter>

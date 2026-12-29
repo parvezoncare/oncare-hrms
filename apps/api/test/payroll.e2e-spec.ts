@@ -104,9 +104,16 @@ describe("payroll", () => {
     const slip = made.body.payslips[0];
     expect(slip.monthDays).toBe(daysInMonth(prevMonth));
 
-    // Loss of pay follows attendance.
-    const att = await get(fin.token, `/attendance/employees/${worker.employeeId}?month=${prevMonth}`);
-    expect(slip.lopAuto).toBe(att.body.summary.absent + att.body.summary.halfDay * 0.5);
+    // Loss of pay follows attendance over the 26th-to-25th cycle, not the calendar month.
+    const prevPrevMonth = (() => {
+      const [y, m] = prevMonth.split("-").map(Number) as [number, number];
+      return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+    })();
+    const lop = (days: { date: string; status: string | null }[]) => days.filter((d) => d.status === "ABSENT").length + days.filter((d) => d.status === "HALF_DAY").length * 0.5;
+    const early = await get(fin.token, `/attendance/employees/${worker.employeeId}?month=${prevPrevMonth}`);
+    const late = await get(fin.token, `/attendance/employees/${worker.employeeId}?month=${prevMonth}`);
+    const cycleLop = lop(early.body.days.filter((d: { date: string }) => Number(d.date.slice(8, 10)) >= 26)) + lop(late.body.days.filter((d: { date: string }) => Number(d.date.slice(8, 10)) <= 25));
+    expect(slip.lopAuto).toBe(cycleLop);
     expect(slip.paidDays).toBe(slip.monthDays - slip.lopDays);
     expect(slip.additions.map((a: { code: string }) => a.code)).toEqual(expect.arrayContaining(["ENCASHMENT", "REIMBURSEMENT"]));
     expect(slip.additions.find((a: { code: string }) => a.code === "ENCASHMENT").amount).toBe(2000); // 3 days of 20,000 / 30

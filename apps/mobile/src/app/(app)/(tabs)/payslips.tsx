@@ -41,7 +41,7 @@ export default function PayslipsScreen() {
                 <IconTile name="document-text-outline" />
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={{ fontWeight: "600", color: colors.navyDeep, fontSize: 16 }}>{monthLabel(p.month)}</Text>
-                  <Text style={{ color: colors.muted, fontSize: 12 }}>{`${p.paidDays} of ${p.monthDays} days paid`}</Text>
+                  <Text style={{ color: colors.muted, fontSize: 12 }}>{p.held ? "Held, paid next month" : `${p.paidDays} of ${p.monthDays} days paid`}</Text>
                 </View>
                 <View style={{ alignItems: "flex-end", gap: 2 }}>
                   <Text style={{ fontWeight: "700", color: colors.navyDeep, fontSize: 16 }}>{money(p.net)}</Text>

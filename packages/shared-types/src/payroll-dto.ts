@@ -9,6 +9,8 @@ export interface SalaryStructureDto {
   pfApplicable: boolean;
   esiApplicable: boolean;
   ptApplicable: boolean;
+  /** Paid in full regardless of attendance, for example a promoter or founder. */
+  payWithoutAttendance: boolean;
   note: string | null;
 }
 
@@ -51,6 +53,12 @@ export interface PayslipDto {
   adjustments: { kind: "ADD" | "DEDUCT"; label: string; amount: number }[];
   warnings: string[];
   runStatus: "DRAFT" | "FINALIZED";
+  /** Whether this payout is held and paid with a later month's payroll, because the employee joined after the 25th. */
+  held: boolean;
+  holdAuto: boolean;
+  holdOverride: boolean | null;
+  /** When a held payout was actually released. Null while still held, or when `held` is false. */
+  releasedAt: string | null;
 }
 
 export interface PayrollRunDto {
@@ -65,6 +73,8 @@ export interface PayrollRunDto {
   net: number;
   /** What the employer pays on top of salary (PF and ESI). */
   employerContributions: number;
+  /** Payslips held for next month's payroll (joined after the 25th), not yet released. */
+  held: number;
 }
 
 export interface PayrollRunDetailDto {

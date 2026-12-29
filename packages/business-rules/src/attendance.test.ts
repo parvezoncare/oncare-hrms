@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_POLICY, datesBetween, deriveDay, distanceMetres, istDateKey, istInstant, istMinutesOfDay, monthRange, weekdayOf } from "./attendance";
+import { DEFAULT_POLICY, attendanceCycleRange, datesBetween, deriveDay, distanceMetres, istDateKey, istInstant, istMinutesOfDay, monthRange, weekdayOf } from "./attendance";
 
 const day = "2025-06-02"; // a Monday
 const at = (time: string) => istInstant(day, time);
@@ -17,6 +17,11 @@ describe("IST helpers", () => {
     expect(weekdayOf("2025-06-01")).toBe(0);
     expect(monthRange("2024-02")).toEqual({ from: "2024-02-01", to: "2024-02-29" });
     expect(datesBetween("2025-06-29", "2025-07-02")).toEqual(["2025-06-29", "2025-06-30", "2025-07-01", "2025-07-02"]);
+  });
+
+  it("the attendance cycle for loss of pay runs 26th to 25th, crossing the year at January", () => {
+    expect(attendanceCycleRange("2025-07")).toEqual({ from: "2025-06-26", to: "2025-07-25" });
+    expect(attendanceCycleRange("2025-01")).toEqual({ from: "2024-12-26", to: "2025-01-25" });
   });
 });
 

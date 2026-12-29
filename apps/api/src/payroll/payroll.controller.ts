@@ -82,6 +82,13 @@ export class PayrollController {
     return this.svc.setAdjustments(auth, id(p), parse(payslipAdjustmentsSchema, body), meta);
   }
 
+  @Post("payslips/:id/release")
+  @HttpCode(200)
+  @RequirePermission("payroll:manage")
+  release(@CurrentAuth() auth: AuthContext, @Param("id") p: string, @Meta() meta: RequestMeta) {
+    return this.svc.releasePayout(auth, id(p), meta);
+  }
+
   @Get("me")
   @RequirePermission("payroll:view")
   mine(@CurrentAuth() auth: AuthContext) {

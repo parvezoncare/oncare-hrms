@@ -64,6 +64,7 @@ export class PayrollService {
       pfApplicable: s.pfApplicable,
       esiApplicable: s.esiApplicable,
       ptApplicable: s.ptApplicable,
+      payWithoutAttendance: s.payWithoutAttendance,
       note: s.note,
     };
   }
@@ -122,6 +123,7 @@ export class PayrollService {
       pfApplicable: input.pfApplicable,
       esiApplicable: input.esiApplicable,
       ptApplicable: input.ptApplicable,
+      payWithoutAttendance: input.payWithoutAttendance,
       note: input.note ?? null,
     };
     await this.db.transaction(async (tx) => {
@@ -148,6 +150,7 @@ export class PayrollService {
       deductions: sum((p) => p.totalDeductionsPaise),
       net: sum((p) => p.netPaise),
       employerContributions: sum((p) => p.employer.reduce((t, l) => t + l.paise, 0)),
+      held: slips.filter((p) => (p.holdOverride ?? p.holdAuto) && !p.releasedAt).length,
     };
   }
 
@@ -211,6 +214,20 @@ export class PayrollService {
     return { included, skipped };
   }
 
+  /**
+   * Expense claims and leave encashments already attached to a finalized, held, not-yet-released
+   * payslip of this employee from an earlier month. They must not be counted again in a new
+   * payslip until that hold is released, or the person would be paid for them twice over.
+   */
+  private async reservedByHeldSlips(employeeId: string): Promise<{ claimIds: Set<string>; encashIds: Set<string> }> {
+    const candidates = await this.db.payslip.findMany({ where: { employeeId, releasedAt: null } });
+    const held = candidates.filter((p) => (p.holdOverride ?? p.holdAuto) && (p.expenseClaimIds.length || p.encashmentRequestIds.length));
+    if (!held.length) return { claimIds: new Set(), encashIds: new Set() };
+    const finalRunIds = new Set((await this.db.payrollRun.findMany({ where: { id: { $in: [...new Set(held.map((p) => p.runId))] }, status: "FINALIZED" } })).map((r) => r.id));
+    const reserved = held.filter((p) => finalRunIds.has(p.runId));
+    return { claimIds: new Set(reserved.flatMap((p) => p.expenseClaimIds)), encashIds: new Set(reserved.flatMap((p) => p.encashmentRequestIds)) };
+  }
+
   /** Works out one person's payslip and stores it, keeping what HR typed on a draft. */
   private async buildPayslip(run: PayrollRunRow, entry: Awaited<ReturnType<PayrollService["population"]>>["included"][number], existing: PayslipRow | undefined): Promise<void> {
     const { employee: e, salary, joinedOn, leftOn } = entry;
@@ -220,14 +237,20 @@ export class PayrollService {
     const dayOf = (d: string) => Number(d.slice(8, 10));
     const beforeJoining = joinedOn && joinedOn >= from ? dayOf(joinedOn) - 1 : 0;
     const afterLeaving = leftOn ? monthDays - dayOf(leftOn) : 0;
-    const loss = await this.attendance.lossOfPay(e.id, month, leftOn ?? undefined);
+    // A person on this salary structure is paid in full regardless of attendance (a promoter or founder).
+    const loss = salary.payWithoutAttendance ? { absent: 0, halfDays: 0, unpaidLeave: 0 } : await this.attendance.lossOfPay(e.id, month, leftOn ?? undefined);
     const lopAuto = Math.min(monthDays, loss.absent + loss.halfDays * 0.5 + loss.unpaidLeave + beforeJoining + afterLeaving);
     const lopOverride = existing?.lopOverride ?? null;
     const lop = lopOverride === null ? lopAuto : Math.min(monthDays, lopOverride);
+    // Someone who joined after the 25th: their slip is still calculated and costed this month, but held
+    // and paid with next month's payroll (release it with `releaseHold`). HR can override with `holdOverride`.
+    const holdAuto = !!(joinedOn && joinedOn >= from && joinedOn <= to && dayOf(joinedOn) > 25);
+    const holdOverride = existing?.holdOverride ?? null;
 
-    const encashments = await this.db.leaveRequest.findMany({ where: { employeeId: e.id, kind: "ENCASHMENT", status: "APPROVED", payrollMonth: null, fromDate: { $lte: to } } });
+    const reserved = await this.reservedByHeldSlips(e.id);
+    const encashments = (await this.db.leaveRequest.findMany({ where: { employeeId: e.id, kind: "ENCASHMENT", status: "APPROVED", payrollMonth: null, fromDate: { $lte: to } } })).filter((r) => !reserved.encashIds.has(r.id));
     const encashmentPaise = Math.round((encashments.reduce((t, r) => t + r.days, 0) * salary.basicPaise) / ENCASHMENT_DAY_BASIS);
-    const claims = await this.db.expenseClaim.findMany({ where: { employeeId: e.id, status: "APPROVED" } });
+    const claims = (await this.db.expenseClaim.findMany({ where: { employeeId: e.id, status: "APPROVED" } })).filter((c) => !reserved.claimIds.has(c.id));
     const reimbursementPaise = claims.reduce((t, c) => t + c.amountPaise, 0);
     const adjustments = existing?.adjustments ?? [];
 
@@ -257,6 +280,9 @@ export class PayrollService {
       expenseClaimIds: claims.map((c) => c.id),
       encashmentRequestIds: encashments.map((x) => x.id),
       warnings: r.warnings,
+      holdAuto,
+      holdOverride,
+      releasedAt: existing?.releasedAt ?? null,
     };
     if (existing) await this.db.payslip.update({ where: { id: existing.id }, data });
     else await this.db.payslip.create({ data });
@@ -292,11 +318,11 @@ export class PayrollService {
     if (!slip) throw AppError.notFound("Payslip");
     const run = await this.db.payrollRun.findByIdOrThrow(slip.runId);
     if (run.status !== "DRAFT") throw AppError.conflict("RUN_FINAL", "This payroll is final. Its payslips cannot be changed.");
-    const withAdjustments = await this.db.payslip.update({ where: { id: slip.id }, data: { adjustments: input.adjustments.map((a) => ({ kind: a.kind, label: a.label, paise: toPaise(a.amount) })), lopOverride: input.lopDays } });
+    const withAdjustments = await this.db.payslip.update({ where: { id: slip.id }, data: { adjustments: input.adjustments.map((a) => ({ kind: a.kind, label: a.label, paise: toPaise(a.amount) })), lopOverride: input.lopDays, holdOverride: input.hold } });
     const { included } = await this.population(run.organizationId, run.month);
     const entry = included.find((i) => i.employee.id === slip.employeeId);
     if (entry) await this.buildPayslip(run, entry, withAdjustments);
-    await this.audit.record({ action: "payroll.payslip_adjust", entityType: "Payslip", entityId: slip.id, actor: auth, changes: { adjustments: input.adjustments.length, lopOverride: input.lopDays }, meta });
+    await this.audit.record({ action: "payroll.payslip_adjust", entityType: "Payslip", entityId: slip.id, actor: auth, changes: { adjustments: input.adjustments.length, lopOverride: input.lopDays, holdOverride: input.hold }, meta });
     return this.detail(auth, run.id);
   }
 
@@ -322,8 +348,11 @@ export class PayrollService {
       const e = await this.db.employee.findByIdOrThrow(negative.employeeId);
       throw AppError.conflict("NEGATIVE_NET", `${fullName(e)} would be paid less than nothing. Fix their adjustments first.`);
     }
-    const claimIds = slips.flatMap((p) => p.expenseClaimIds);
-    const encashIds = slips.flatMap((p) => p.encashmentRequestIds);
+    // Someone who joined after the 25th is held for next month's payout; their claims and encashments
+    // wait too, and are paid only when the hold is released (see `releasePayout`).
+    const payable = slips.filter((p) => !(p.holdOverride ?? p.holdAuto));
+    const claimIds = payable.flatMap((p) => p.expenseClaimIds);
+    const encashIds = payable.flatMap((p) => p.encashmentRequestIds);
     const now = new Date();
     await this.db.transaction(async (tx) => {
       // The claims and encashments counted when the run was calculated must still be waiting to be paid.
@@ -421,7 +450,46 @@ export class PayrollService {
         adjustments: p.adjustments.map((a) => ({ kind: a.kind, label: a.label, amount: rupees(a.paise) })),
         warnings: p.warnings,
         runStatus,
+        held: (p.holdOverride ?? p.holdAuto) && !p.releasedAt,
+        holdAuto: p.holdAuto,
+        holdOverride: p.holdOverride,
+        releasedAt: p.releasedAt?.toISOString() ?? null,
       };
     });
+  }
+
+  /**
+   * Pays out a held payslip (someone who joined after the 25th): its claims and leave
+   * encashments are now marked paid, and the employee is told. Only after its run is final.
+   */
+  async releasePayout(auth: AuthContext, payslipId: string, meta: RequestMeta): Promise<PayslipDto> {
+    this.assertManage(auth);
+    const slip = await this.db.payslip.findFirst({ where: { id: payslipId, organizationId: auth.organizationId } });
+    if (!slip) throw AppError.notFound("Payslip");
+    if (!(slip.holdOverride ?? slip.holdAuto)) throw AppError.conflict("NOT_HELD", "This payslip is not held; there is nothing to release.");
+    if (slip.releasedAt) throw AppError.conflict("ALREADY_RELEASED", "This payout was already released.");
+    const run = await this.db.payrollRun.findByIdOrThrow(slip.runId);
+    if (run.status !== "FINALIZED") throw AppError.conflict("RUN_NOT_FINAL", "Finalize this payroll run before releasing its held payout.");
+    const now = new Date();
+    await this.db.transaction(async (tx) => {
+      if (slip.expenseClaimIds.length) {
+        const ok = await this.db.expenseClaim.count({ where: { id: { $in: slip.expenseClaimIds }, status: "APPROVED" }, tx });
+        if (ok !== slip.expenseClaimIds.length) throw AppError.conflict("RUN_STALE", "An expense claim on this payslip changed since it was calculated.");
+        await this.db.expenseClaim.updateMany({ where: { id: { $in: slip.expenseClaimIds } }, data: { status: "PAID", paidAt: now, paidById: auth.userId, paymentReference: `Payroll ${slip.month}` }, tx });
+      }
+      if (slip.encashmentRequestIds.length) {
+        const ok = await this.db.leaveRequest.count({ where: { id: { $in: slip.encashmentRequestIds }, status: "APPROVED", payrollMonth: null }, tx });
+        if (ok !== slip.encashmentRequestIds.length) throw AppError.conflict("RUN_STALE", "A leave encashment on this payslip changed since it was calculated.");
+        await this.db.leaveRequest.updateMany({ where: { id: { $in: slip.encashmentRequestIds } }, data: { payrollMonth: slip.month }, tx });
+      }
+      await this.db.payslip.update({ where: { id: slip.id }, data: { releasedAt: now }, tx });
+      await this.audit.record({ action: "payroll.payslip_release", entityType: "Payslip", entityId: slip.id, actor: auth, changes: { month: slip.month }, meta }, tx);
+    });
+    const user = await this.db.user.findFirst({ where: { employeeId: slip.employeeId } });
+    if (user) {
+      await this.notifications.notify([user.id], { organizationId: run.organizationId, kind: "payroll.payslip", title: `Your payslip for ${monthLabel(slip.month)} has now been paid`, link: "/payroll" });
+    }
+    const released = await this.db.payslip.findByIdOrThrow(slip.id);
+    return (await this.present([released], run.status))[0]!;
   }
 }

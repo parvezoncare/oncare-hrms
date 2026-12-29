@@ -37,6 +37,7 @@ function SalaryDialog({ item, onClose }: { item: SalaryListItemDto; onClose: () 
     pfApplicable: String(cur?.pfApplicable ?? true),
     esiApplicable: String(cur?.esiApplicable ?? false),
     ptApplicable: String(cur?.ptApplicable ?? true),
+    payWithoutAttendance: String(cur?.payWithoutAttendance ?? false),
     note: "",
   };
   const set = (k: string, val: string) => setForm({ ...v, [k]: val });
@@ -136,6 +137,15 @@ function SalaryDialog({ item, onClose }: { item: SalaryListItemDto; onClose: () 
                 </Field>
               ))}
             </div>
+            <Field label="Pay without attendance" htmlFor="s-noattendance" help="Paid in full every month regardless of attendance, for example a promoter or founder.">
+              <Select id="s-noattendance" value={v.payWithoutAttendance} onChange={(e) => set("payWithoutAttendance", e.target.value)}>
+                {YES_NO.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
             <Field label="Note" htmlFor="s-note" help="Optional, for example “revised after appraisal”.">
               <Input id="s-note" value={v.note} maxLength={300} onChange={(e) => set("note", e.target.value)} />
             </Field>

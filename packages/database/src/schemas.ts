@@ -763,6 +763,8 @@ export const salaryStructureSchema = new Schema(
     pfApplicable: { type: Boolean, default: false },
     esiApplicable: { type: Boolean, default: false },
     ptApplicable: { type: Boolean, default: false },
+    /** Paid in full regardless of attendance, for example a promoter or founder. */
+    payWithoutAttendance: { type: Boolean, default: false },
     note: nullable(String),
     createdById: ref(false),
   },
@@ -820,6 +822,11 @@ export const payslipSchema = new Schema(
     /** Approved leave encashments paid in this payslip; marked with the month when the run is finalized. */
     encashmentRequestIds: { type: [String], default: [] },
     warnings: { type: [String], default: [] },
+    /** True when the employee joined after the 25th of this month, so the payout is held for next month's payroll. HR can override with `holdOverride`. */
+    holdAuto: { type: Boolean, default: false },
+    holdOverride: nullable(Boolean),
+    /** Set once the held payout is actually released (with a later month's payroll). */
+    releasedAt: nullable(Date),
   },
   stamped,
 );

@@ -103,7 +103,7 @@ attendance, probation, travel and flexi policies matter most for the numbers abo
 ## 5. Suggested order
 
 1. DONE: leave types now follow the Leave Policy (read from its five page images): EL 18 (carry/accumulation cap 30), CL 6 (max 2 days in a month), SL 6, maternity 182 days, paternity 14, miscarriage 42, tubectomy 14, adoption 84, comp off to be used within 2 months, LOP. Rules a leave type cannot hold (EL only after probation, CL not joined to EL/SL, sick certificate over 2 days, EL paid out only at exit) are written in each description. Applied to the dev database too.
-2. Payroll rules: 26th to 25th LOP window, promoters exempt, joiners after the 25th held, editable LOP sheet.
+2. DONE: payroll rules now follow the attendance cycle (26th to 25th), promoters/founders can be marked exempt from attendance on their salary, and a joiner after the 25th has their payslip held until released with a later month's payroll (claims and encashments wait too, and are never paid twice). Not built: a separate, standalone "LOP sheet" to review before creating slips, since the existing per-payslip LOP and hold overrides on a draft already give HR that control.
 3. Policies with acceptance (the data and the accept flow are small and self-contained).
 4. BGV.
 5. The rest once read.

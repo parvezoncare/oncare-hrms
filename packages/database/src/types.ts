@@ -666,6 +666,8 @@ export interface SalaryStructureRow {
   pfApplicable: boolean;
   esiApplicable: boolean;
   ptApplicable: boolean;
+  /** Paid in full regardless of attendance, for example a promoter or founder. */
+  payWithoutAttendance: boolean;
   note: string | null;
   createdById: string | null;
   createdAt: Date;
@@ -718,6 +720,11 @@ export interface PayslipRow {
   expenseClaimIds: string[];
   encashmentRequestIds: string[];
   warnings: string[];
+  /** True when the employee joined after the 25th of this month, so the payout is held for next month's payroll. */
+  holdAuto: boolean;
+  holdOverride: boolean | null;
+  /** Set once the held payout is actually released (with a later month's payroll). */
+  releasedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }

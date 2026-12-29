@@ -130,3 +130,16 @@ export function monthRange(month: string): { from: string; to: string } {
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
   return { from: `${month}-01`, to: `${month}-${String(last).padStart(2, "0")}` };
 }
+
+/**
+ * Oncare's attendance cycle for loss of pay: the 26th of the previous month to the 25th of this
+ * one, so an absence in the last few days of a month is caught by next month's payroll instead of
+ * being missed. Salary itself still covers the calendar month (`monthRange`); only the window used
+ * to count absences and unpaid leave is shifted.
+ */
+export function attendanceCycleRange(month: string): { from: string; to: string } {
+  const [y, m] = month.split("-").map(Number) as [number, number];
+  const py = m === 1 ? y - 1 : y;
+  const pm = m === 1 ? 12 : m - 1;
+  return { from: `${py}-${String(pm).padStart(2, "0")}-26`, to: `${month}-25` };
+}
