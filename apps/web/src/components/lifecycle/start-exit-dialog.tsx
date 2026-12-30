@@ -20,7 +20,7 @@ export function StartExitDialog({ employee, onClose }: { employee?: PickedEmploy
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   const save = useMutation({
-    mutationFn: () => api.separations.initiate({ employeeId: who?.id, type, lastWorkingDate: lastDay, reason }),
+    mutationFn: () => api.separations.initiate({ employeeId: who?.id, type, ...(type === "ABSCONDING" ? {} : { lastWorkingDate: lastDay }), reason }),
     onSuccess: () => {
       toast.success("Exit started. The person is now serving notice.");
       void qc.invalidateQueries({ queryKey: ["separations"] });
@@ -61,9 +61,15 @@ export function StartExitDialog({ employee, onClose }: { employee?: PickedEmploy
                   ))}
                 </Select>
               </Field>
-              <Field label="Last working day" htmlFor="x-last" required>
-                <Input id="x-last" type="date" value={lastDay} onChange={(e) => setLastDay(e.target.value)} />
-              </Field>
+              {type === "ABSCONDING" ? (
+                <Field label="Last working day" htmlFor="x-last" help="Absconding: it is the day you record it.">
+                  <Input id="x-last" type="date" value={todayIst()} disabled readOnly />
+                </Field>
+              ) : (
+                <Field label="Last working day" htmlFor="x-last" required>
+                  <Input id="x-last" type="date" value={lastDay} onChange={(e) => setLastDay(e.target.value)} />
+                </Field>
+              )}
             </div>
             <Field label="Reason" htmlFor="x-reason" required>
               <Textarea id="x-reason" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />

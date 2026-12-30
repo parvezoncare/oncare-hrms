@@ -15,7 +15,7 @@ async function as(page: Page, who: { email: string; password: string }, path: st
 
 test("HR writes and publishes a mandatory policy", async ({ page }) => {
   await as(page, E2E_ADMIN, "/policies");
-  await expect(page.getByRole("heading", { name: "Policies" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Policies", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "New policy" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Title").fill("Code of Conduct");

@@ -29,6 +29,8 @@ function JobDialog({ job, onClose }: { job: JobOpeningDto | null; onClose: () =>
     employmentType: job?.employmentType ?? "FULL_TIME",
     openings: String(job?.openings ?? 1),
     hiringManagerId: job?.hiringManager?.id ?? "",
+    ctcMin: job?.ctcMin != null ? String(job.ctcMin) : "",
+    ctcMax: job?.ctcMax != null ? String(job.ctcMax) : "",
     description: job?.description ?? "",
     requirements: job?.requirements ?? "",
   });
@@ -67,6 +69,7 @@ function JobDialog({ job, onClose }: { job: JobOpeningDto | null; onClose: () =>
       <DialogContent size="lg">
         <form
           noValidate
+          className="flex min-h-0 flex-1 flex-col"
           onSubmit={(e) => {
             e.preventDefault();
             save.mutate();
@@ -138,6 +141,14 @@ function JobDialog({ job, onClose }: { job: JobOpeningDto | null; onClose: () =>
                 </Select>
               </Field>
             </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="CTC from (₹ per year)" htmlFor="j-ctc-min" error={errors.ctcMin} help="Optional. Only HR sees the pay range.">
+                <Input id="j-ctc-min" inputMode="numeric" value={v.ctcMin} onChange={(e) => set("ctcMin", e.target.value)} />
+              </Field>
+              <Field label="CTC up to (₹ per year)" htmlFor="j-ctc-max" error={errors.ctcMax}>
+                <Input id="j-ctc-max" inputMode="numeric" value={v.ctcMax} onChange={(e) => set("ctcMax", e.target.value)} />
+              </Field>
+            </div>
             <Field label="About the role" htmlFor="j-desc" error={errors.description}>
               <Textarea id="j-desc" rows={3} value={v.description} onChange={(e) => set("description", e.target.value)} />
             </Field>
@@ -201,6 +212,7 @@ export default function JobOpeningsPage() {
     { key: "pos", header: "Positions", hideOnMobile: true, cell: (j) => `${j.counts.hired} of ${j.openings} filled` },
     { key: "cands", header: "Candidates", hideOnMobile: true, cell: (j) => `${j.counts.active} in progress, ${j.counts.total} in all` },
     { key: "boss", header: "Hiring manager", hideOnMobile: true, cell: (j) => j.hiringManager?.name ?? "—" },
+    ...(manage ? [{ key: "ctc", header: "CTC (per year)", hideOnMobile: true, cell: (j: JobOpeningDto) => (j.ctcMin != null || j.ctcMax != null ? [j.ctcMin, j.ctcMax].map((n) => (n == null ? "—" : `₹${n.toLocaleString("en-IN")}`)).join(" to ") : "—") }] : []),
     {
       key: "act",
       header: "",
@@ -264,6 +276,8 @@ export default function JobOpeningsPage() {
             <option value="OPEN">Open</option>
             <option value="ON_HOLD">On hold</option>
             <option value="CLOSED">Closed</option>
+            <option value="PENDING_APPROVAL">Waiting for approval</option>
+            <option value="REJECTED">Turned down</option>
           </Select>
         </div>
         {q.isError ? (

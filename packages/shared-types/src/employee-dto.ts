@@ -63,6 +63,8 @@ export interface EmployeeDto {
   status: string;
   dateOfJoining: string | null;
   probationEndDate: string | null;
+  /** Ongoing until HR confirms them; Extended once the end date was pushed later; null with no probation set. */
+  probationStatus: "ONGOING" | "EXTENDED" | "COMPLETED" | null;
   confirmationDate: string | null;
   hasLogin: boolean;
   hasPhoto: boolean;

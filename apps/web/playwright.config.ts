@@ -48,6 +48,7 @@ export default defineConfig({
         WEB_ORIGIN: `http://localhost:${E2E.web}`,
         MONGODB_URI: testDb,
         LOG_LEVEL: "warn",
+        PUNCH_LOCK_SECONDS: "30",
         RATE_LIMIT_PER_MINUTE: "100000",
         LOGIN_RATE_LIMIT_PER_MINUTE: "100000",
       },

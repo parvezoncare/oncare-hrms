@@ -72,6 +72,8 @@ export interface AttendanceTodayDto {
   nextAction: "IN" | "OUT";
   day: AttendanceDayDto | null;
   events: PunchEventDto[];
+  /** When the punch button opens again: a punch locks it for two hours. Null when it is open now. */
+  lockedUntil: string | null;
   centre: {
     id: string;
     name: string;
@@ -84,6 +86,9 @@ export interface AttendanceTodayDto {
 }
 
 export interface TeamAttendanceRowDto {
+  /** Where the first punch-in and the last punch-out of the day were made, when a position was sent. */
+  inPlace?: PunchPlaceDto | null;
+  outPlace?: PunchPlaceDto | null;
   employee: { id: string; employeeCode: string; name: string; designation: string | null; department: string | null; centre: string | null };
   status: RosterStatus;
   /** Holiday or leave behind the status. */

@@ -171,7 +171,7 @@ Notifications are created when a request is made or passed on (to the people who
 | POST | `/probation/:employeeId` `{ action: CONFIRM or EXTEND, date?, extendTo?, note? }` | employee:update. CONFIRM sets the confirmation date (today by default); EXTEND moves the end of probation later. The employee is notified |
 | GET | `/separations/me` | The caller's own exits |
 | POST | `/separations/resign` `{ lastWorkingDate, reason }` | leave:apply. Goes through the SEPARATION approval flow (decided by people who approve leave); one exit in progress per person |
-| POST | `/separations` `{ employeeId, type, lastWorkingDate, reason }` | employee:archive over the person. HR ends someone's employment (resignation, termination, retirement, end of contract, absconding). Approved straight away; the person is "serving notice". Not for yourself |
+| POST | `/separations` `{ employeeId, type, lastWorkingDate, reason }` | employee:archive over the person. HR ends someone's employment (resignation, termination, absconding; for absconding the last working day is the day HR records it). Approved straight away; the person is "serving notice". Not for yourself |
 | GET | `/separations?status` | employee:archive. Exits in the caller's scope |
 | POST | `/separations/:id/decision`; `/cancel` | decision: leave:approve, through the approval flow, never your own. Cancel: the employee while waiting, or HR (also an approved exit, which puts the person back to active) |
 | GET | `/separations/:id/summary` | Leave balances left, requests still waiting, active reports |
@@ -324,3 +324,13 @@ Permissions: `bgv:read` (own record, and HR's `bgv:verify` also reads anyone in 
 | POST | `/employees/:id/bgv/items` (multipart: `checkType`, optional `value`, `notApplicable`, optional `file`) | submit, self only. 409 without consent first. Format is checked on submit (PAN, Aadhaar Verhoeff checksum, mobile, email, IFSC + account number, a phone or email for a reference); the value is also compared with the employee's own profile (PAN's surname letter, PAN/Aadhaar by blind index, email, mobile, IFSC, account's last 4 digits, current address) and flagged (not blocked) when it differs. An item already `VERIFIED` or `WAIVED` cannot be resubmitted (409); a `REJECTED` one can |
 | POST | `/employees/:id/bgv/items/:checkType/verify` `{ status: VERIFIED\|REJECTED\|WAIVED, remarks? }` | verify, never on your own record. `remarks` required for `REJECTED` |
 | GET | `/employees/:id/bgv/items/:checkType/file` | read. Streams the attached file, same storage and type-sniffing as Documents |
+
+## Hiring requests (managers)
+Permissions: `recruitment:request` (Reporting Manager, Centre Manager, HR Executive, HR Admin), `recruitment:approve` (HR Admin: first approval), `recruitment:approve_final` (Super Admin: second approval, never the same person as the first). A request is a job opening with status `PENDING_APPROVAL` until both approvals are in; then it is `OPEN`. A rejection needs a reason and sets `REJECTED`.
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/recruitment/requests` | Approvers (and recruitment:manage) see every waiting or turned-down request; a manager sees only their own. `canDecide` says whether the caller may approve |
+| POST | `/recruitment/requests` `{ title, openings, centreId?, departmentId?, designationId?, employmentType, description?, requirements? }` | recruitment:request. The caller becomes the hiring manager |
+| POST | `/recruitment/requests/:id/decision` `{ decision: APPROVE or REJECT, note? }` | The first APPROVE is HR's, the second the Super Admin's. Not on your own request |
+
+Job openings (`POST/PUT /recruitment/jobs`) also take `ctcMin` and `ctcMax` (rupees per year); they are returned only to people with `recruitment:manage`.

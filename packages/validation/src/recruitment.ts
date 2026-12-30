@@ -9,7 +9,7 @@ const rupees = z.coerce.number({ error: "Enter an amount" }).min(0, "The amount 
 const optionalRupees = z.union([z.literal(""), z.null(), rupees]).optional().transform((v) => (v === "" || v === null || v === undefined ? null : v));
 const optionalId = blank(idSchema);
 
-export const jobOpeningInputSchema = z.object({
+const jobOpeningBase = z.object({
   title: requiredText(100),
   centreId: optionalId,
   departmentId: optionalId,
@@ -20,7 +20,20 @@ export const jobOpeningInputSchema = z.object({
   requirements: optionalText(5000),
   hiringManagerId: optionalId,
 });
+/** HR posts an opening, and may set the yearly pay range (CTC) for it. */
+export const jobOpeningInputSchema = jobOpeningBase.extend({ ctcMin: optionalRupees, ctcMax: optionalRupees });
 export type JobOpeningInput = z.infer<typeof jobOpeningInputSchema>;
+
+/** A manager asks for a hire under them. HR adds the pay range when approving. */
+export const jobRequestSchema = jobOpeningBase.omit({ hiringManagerId: true });
+export type JobRequestInput = z.infer<typeof jobRequestSchema>;
+
+export const jobRequestDecisionSchema = z
+  .object({ decision: z.enum(["APPROVE", "REJECT"]), note: optionalText(300) })
+  .superRefine((v, ctx) => {
+    if (v.decision === "REJECT" && !v.note) ctx.addIssue({ code: "custom", path: ["note"], message: "Say why it is rejected" });
+  });
+export type JobRequestDecisionInput = z.infer<typeof jobRequestDecisionSchema>;
 
 export const jobStatusSchema = z.object({ status: z.enum(["OPEN", "ON_HOLD", "CLOSED"]) });
 

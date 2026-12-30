@@ -53,6 +53,7 @@ export class ProbationService {
           employee: { id: r.id, employeeCode: r.employeeCode, name: `${r.firstName} ${r.lastName}`, designation: e ? (p.get(e.designationId) ?? null) : null, department: e ? (d.get(e.departmentId) ?? null) : null, centre: e ? (c.get(e.centreId) ?? null) : null, hasPhoto: !!r.photoKey },
           dateOfJoining: r.dateOfJoining ? iso(r.dateOfJoining) : null,
           probationEndDate: end,
+          probationStatus: r.probationExtended ? "EXTENDED" : "ONGOING",
           daysLeft: daysBetween(today, end),
         };
       }),
@@ -86,7 +87,7 @@ export class ProbationService {
       if (to <= employee.probationEndDate) throw AppError.badRequest("NOT_LATER", `The new end date must be after ${iso(employee.probationEndDate)}.`);
       result = to;
       await this.db.transaction(async (tx) => {
-        await this.db.employee.update({ where: { id: employeeId }, data: { probationEndDate: to }, tx });
+        await this.db.employee.update({ where: { id: employeeId }, data: { probationEndDate: to, probationExtended: true }, tx });
         await this.audit.record({ action: "employee.probation_extend", entityType: "Employee", entityId: employeeId, actor: auth, changes: { from: iso(employee.probationEndDate!), to: input.extendTo, note: input.note }, meta }, tx);
       });
     }

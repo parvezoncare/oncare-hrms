@@ -23,6 +23,7 @@ type Row = {
   dateOfJoining: Date | null;
   photoKey?: string | null;
   probationEndDate: Date | null;
+  probationExtended?: boolean;
   confirmationDate: Date | null;
   panEnc: string | null;
   panLast4: string | null;
@@ -86,6 +87,7 @@ export function toEmployeeDto(row: Row, enc: FieldEncryption, reveal: boolean) {
     status: row.status,
     dateOfJoining: isoDate(row.dateOfJoining),
     probationEndDate: isoDate(row.probationEndDate),
+    probationStatus: row.confirmationDate ? ("COMPLETED" as const) : row.probationEndDate ? (row.probationExtended ? ("EXTENDED" as const) : ("ONGOING" as const)) : null,
     confirmationDate: isoDate(row.confirmationDate),
     hasLogin: !!row.user,
     hasPhoto: !!row.photoKey,

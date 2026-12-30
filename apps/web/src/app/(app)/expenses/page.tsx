@@ -95,8 +95,8 @@ function ClaimDialog({ onClose }: { onClose: () => void }) {
             <Field label="What was it for" htmlFor="x-desc" required error={errors.description}>
               <Textarea id="x-desc" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
             </Field>
-            <Field label={category?.requiresReceipt ? "Bill or receipt" : "Bill or receipt (optional)"} htmlFor="x-file" required={!!category?.requiresReceipt} error={errors.receipt} help="PDF, JPEG, PNG or WebP, up to 5 MB.">
-              <Input id="x-file" ref={file} type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" />
+            <Field label={category?.requiresReceipt ? "Bill or receipt" : "Bill or receipt (optional)"} htmlFor="x-file" required={!!category?.requiresReceipt} error={errors.receipt} help="PDF, JPEG, PNG, WebP or Excel, up to 5 MB.">
+              <Input id="x-file" ref={file} type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.xlsx,.xls,application/pdf,image/jpeg,image/png,image/webp,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" />
             </Field>
           </DialogBody>
           <DialogFooter>

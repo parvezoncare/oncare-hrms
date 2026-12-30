@@ -40,19 +40,21 @@ function LiveClock() {
   );
 }
 
-function PunchButton({ out, loading, onPress }: { out: boolean; loading: boolean; onPress: () => void }) {
+function PunchButton({ out, loading, lockedMs, onPress }: { out: boolean; loading: boolean; lockedMs: number; onPress: () => void }) {
   const g = out ? dangerGradient : buttonGradient;
+  const locked = lockedMs > 0;
+  const mins = Math.max(1, Math.ceil(lockedMs / 60_000));
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={out ? "Punch out" : "Punch in"}
-      accessibilityState={{ busy: loading, disabled: loading }}
-      disabled={loading}
+      accessibilityState={{ busy: loading, disabled: loading || locked }}
+      disabled={loading || locked}
       onPress={() => {
         tap();
         onPress();
       }}
-      style={({ pressed }) => ({ borderRadius: radius.lg, overflow: "hidden", transform: [{ scale: pressed ? 0.98 : 1 }], ...shadowFloat, shadowColor: out ? colors.danger : colors.primary, shadowOpacity: 0.32 })}
+      style={({ pressed }) => ({ borderRadius: radius.lg, overflow: "hidden", opacity: locked ? 0.55 : 1, transform: [{ scale: pressed ? 0.98 : 1 }], ...shadowFloat, shadowColor: out ? colors.danger : colors.primary, shadowOpacity: 0.32 })}
     >
       <LinearGradient {...g} style={{ height: 64, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12 }}>
         {loading ? (
@@ -60,7 +62,7 @@ function PunchButton({ out, loading, onPress }: { out: boolean; loading: boolean
         ) : (
           <>
             <Ionicons name={out ? "log-out-outline" : "finger-print"} size={26} color="#FFFFFF" />
-            <Text style={{ color: "#FFFFFF", fontSize: 18, fontWeight: "700", letterSpacing: 0.2 }}>{out ? "Punch out" : "Punch in"}</Text>
+            <Text style={{ color: "#FFFFFF", fontSize: 18, fontWeight: "700", letterSpacing: 0.2 }}>{locked ? `Opens in ${mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : `${mins} min`}` : out ? "Punch out" : "Punch in"}</Text>
           </>
         )}
       </LinearGradient>
@@ -165,7 +167,7 @@ export default function HomeScreen() {
             <Stat icon="hourglass-outline" label="Worked" value={minutesText(t.day?.workedMinutes ?? 0)} />
           </View>
 
-          <PunchButton out={t.nextAction !== "IN"} loading={punch.isPending} onPress={() => punch.mutate()} />
+          <PunchButton out={t.nextAction !== "IN"} loading={punch.isPending} lockedMs={t.lockedUntil ? Math.max(0, Date.parse(t.lockedUntil) - now.getTime()) : 0} onPress={() => punch.mutate()} />
           {t.centre ? (
             <Text style={{ fontSize: 12, color: colors.subtle, textAlign: "center", lineHeight: 17 }}>
               {[t.centre.geofence && Number.isFinite(t.centre.radiusM) ? `You must be within ${t.centre.radiusM} m of the centre` : "Your location is saved with each punch", t.centre.requireSelfie ? "a selfie is taken" : null].filter(Boolean).join(", ")}.

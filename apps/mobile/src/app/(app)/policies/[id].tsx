@@ -53,7 +53,3 @@ export default function PolicyScreen() {
     </Screen>
   );
 }
-
-// Kept local and tiny: this screen only needs one bit of state, and importing `useState` under an
-// alias here avoids a merge conflict with a same-named import some editors auto-add above.
-import { useState as useReactState } from "react";

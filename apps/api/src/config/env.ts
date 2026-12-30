@@ -13,6 +13,8 @@ const schema = z.object({
   REDIS_URL: z.string().optional(),
   /** Where uploaded files (selfies, documents) are kept. Defaults to <repo>/storage. Use a persistent, private volume in production. */
   STORAGE_DIR: z.string().optional(),
+  /** After a punch, the next one is refused for this long (2 hours). Tests set it low. */
+  PUNCH_LOCK_SECONDS: z.coerce.number().int().min(0).default(7200),
   API_PORT: z.coerce.number().int().default(4000),
   WEB_ORIGIN: z.string().url().default("http://localhost:3000"),
   /** Extra allowed browser origins (comma-separated), e.g. a staging web host. */

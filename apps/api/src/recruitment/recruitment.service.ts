@@ -3,7 +3,7 @@ import { hasPermission } from "@peopleos/business-rules";
 import type { ApplicationStage, EmployeeRow, InterviewRow, JobApplicationRow, JobOpeningRow } from "@peopleos/database";
 import { contains } from "@peopleos/database";
 import type { CandidateCardDto, CandidateDto, InterviewDto, JobOpeningDto, JobPipelineDto, MyInterviewDto, PersonOptionDto } from "@peopleos/shared-types";
-import { employeeImportRowSchema, type CandidateInput, type CandidateMove, type HireInput, type InterviewFeedbackInput, type InterviewInput, type JobOpeningInput, type OfferInput } from "@peopleos/validation";
+import { employeeImportRowSchema, type CandidateInput, type CandidateMove, type HireInput, type InterviewFeedbackInput, type InterviewInput, type JobOpeningInput, type JobRequestDecisionInput, type JobRequestInput, type OfferInput } from "@peopleos/validation";
 import { AccessService } from "../access/access.service";
 import { AuditService } from "../audit/audit.service";
 import { AppError } from "../common/app-error";
@@ -59,7 +59,7 @@ export class RecruitmentService {
   }
 
   // ------------------------------------------------------------------------ jobs
-  private async jobDtos(rows: JobOpeningRow[]): Promise<JobOpeningDto[]> {
+  private async jobDtos(rows: JobOpeningRow[], showCtc = false): Promise<JobOpeningDto[]> {
     if (!rows.length) return [];
     const ids = (f: (r: JobOpeningRow) => string | null) => [...new Set(rows.map(f).filter((x): x is string => !!x))];
     const [centres, departments, designations, managers, apps] = await Promise.all([
@@ -74,6 +74,7 @@ export class RecruitmentService {
     const d = byId(departments);
     const g = byId(designations);
     const m = byId(managers);
+    const requesters = byId(await this.db.user.findMany({ where: { id: { $in: ids((r) => r.requestedById ?? null) } } }));
     return rows.map((r) => {
       const mine = apps.filter((a) => a.jobId === r.id);
       const centre = r.centreId ? c.get(r.centreId) : null;
@@ -91,6 +92,9 @@ export class RecruitmentService {
         description: r.description,
         requirements: r.requirements,
         hiringManager: boss ? { id: boss.id, name: fullName(boss) } : null,
+        ctcMin: showCtc ? rupees(r.ctcMinPaise ?? null) : null,
+        ctcMax: showCtc ? rupees(r.ctcMaxPaise ?? null) : null,
+        request: r.requestedById ? { requestedBy: requesters.get(r.requestedById)?.displayName ?? null, hrApproved: !!r.hrApprovedById, finalApproved: !!r.finalApprovedById, note: r.decisionNote ?? null } : null,
         status: r.status,
         createdAt: r.createdAt.toISOString(),
         closedAt: r.closedAt?.toISOString() ?? null,
@@ -104,22 +108,25 @@ export class RecruitmentService {
     if (input.centreId && !(await this.db.centre.findFirst({ where: { id: input.centreId, organizationId: org } }))) throw AppError.badRequest("CENTRE_NOT_FOUND", "That centre does not exist.");
     if (input.departmentId && !(await this.db.department.findFirst({ where: { id: input.departmentId, organizationId: org } }))) throw AppError.badRequest("DEPARTMENT_NOT_FOUND", "That department does not exist.");
     if (input.designationId && !(await this.db.designation.findFirst({ where: { id: input.designationId, organizationId: org } }))) throw AppError.badRequest("DESIGNATION_NOT_FOUND", "That post does not exist.");
+    if (input.ctcMin !== null && input.ctcMax !== null && input.ctcMax < input.ctcMin) throw AppError.badRequest("CTC_RANGE", "The highest pay cannot be less than the lowest.");
     if (input.hiringManagerId && !(await this.db.employee.findFirst({ where: { id: input.hiringManagerId, organizationId: org, deletedAt: null, status: { $in: ACTIVE_EMPLOYEE } } }))) throw AppError.badRequest("MANAGER_NOT_FOUND", "The hiring manager must be an active employee.");
   }
 
   async listJobs(auth: AuthContext, q: { page: number; pageSize: number; status?: string; search?: string }) {
     this.assertRead(auth);
-    const where: Record<string, unknown> = { organizationId: auth.organizationId, ...(q.status ? { status: q.status } : {}), ...(q.search ? { title: contains(q.search) } : {}) };
+    // Hiring requests that are still waiting or were turned down are not openings yet: they have their own list.
+    const where: Record<string, unknown> = { organizationId: auth.organizationId, status: q.status ? q.status : { $nin: ["PENDING_APPROVAL", "REJECTED"] }, ...(q.search ? { title: contains(q.search) } : {}) };
     const [total, rows] = await Promise.all([this.db.jobOpening.count({ where }), this.db.jobOpening.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: (q.page - 1) * q.pageSize, take: q.pageSize })]);
-    return page(await this.jobDtos(rows), total, q);
+    return page(await this.jobDtos(rows, this.canManage(auth)), total, q);
   }
 
   async createJob(auth: AuthContext, input: JobOpeningInput, meta: RequestMeta): Promise<JobOpeningDto> {
     this.assertManage(auth);
     await this.checkRefs(auth, input);
-    const row = await this.db.jobOpening.create({ data: { organizationId: auth.organizationId, ...input, status: "OPEN", createdById: auth.userId } });
+    const { ctcMin, ctcMax, ...fields } = input;
+    const row = await this.db.jobOpening.create({ data: { organizationId: auth.organizationId, ...fields, ctcMinPaise: toPaise(ctcMin), ctcMaxPaise: toPaise(ctcMax), status: "OPEN", createdById: auth.userId } });
     await this.audit.record({ action: "recruitment.job_create", entityType: "JobOpening", entityId: row.id, actor: auth, changes: { title: input.title, openings: input.openings }, meta });
-    return (await this.jobDtos([row]))[0]!;
+    return (await this.jobDtos([row], true))[0]!;
   }
 
   private async jobOrThrow(auth: AuthContext, id: string): Promise<JobOpeningRow> {
@@ -132,25 +139,96 @@ export class RecruitmentService {
     this.assertManage(auth);
     await this.jobOrThrow(auth, id);
     await this.checkRefs(auth, input);
-    const row = await this.db.jobOpening.update({ where: { id }, data: { ...input } });
+    const { ctcMin, ctcMax, ...fields } = input;
+    const row = await this.db.jobOpening.update({ where: { id }, data: { ...fields, ctcMinPaise: toPaise(ctcMin), ctcMaxPaise: toPaise(ctcMax) } });
     await this.audit.record({ action: "recruitment.job_update", entityType: "JobOpening", entityId: id, actor: auth, changes: { title: input.title }, meta });
-    return (await this.jobDtos([row]))[0]!;
+    return (await this.jobDtos([row], true))[0]!;
   }
 
   async setJobStatus(auth: AuthContext, id: string, status: "OPEN" | "ON_HOLD" | "CLOSED", meta: RequestMeta): Promise<JobOpeningDto> {
     this.assertManage(auth);
     const job = await this.jobOrThrow(auth, id);
-    if (job.status === status) return (await this.jobDtos([job]))[0]!;
+    if (job.status === "PENDING_APPROVAL" || job.status === "REJECTED") throw AppError.conflict("NOT_AN_OPENING_YET", "This hiring request has not been approved, so it is not an opening yet.");
+    if (job.status === status) return (await this.jobDtos([job], true))[0]!;
     const row = await this.db.jobOpening.update({ where: { id }, data: { status, closedAt: status === "CLOSED" ? new Date() : null } });
     await this.audit.record({ action: "recruitment.job_status", entityType: "JobOpening", entityId: id, actor: auth, changes: { from: job.status, to: status }, meta });
-    return (await this.jobDtos([row]))[0]!;
+    return (await this.jobDtos([row], true))[0]!;
   }
 
   async pipeline(auth: AuthContext, id: string): Promise<JobPipelineDto> {
     this.assertRead(auth);
     const job = await this.jobOrThrow(auth, id);
     const apps = await this.db.jobApplication.findMany({ where: { jobId: id }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
-    return { job: (await this.jobDtos([job]))[0]!, candidates: await this.cards(apps) };
+    return { job: (await this.jobDtos([job], this.canManage(auth)))[0]!, candidates: await this.cards(apps) };
+  }
+
+  // -------------------------------------------------------------- hiring requests
+  /** Active users who hold a permission through any of their roles. */
+  private async usersWith(organizationId: string, permission: string): Promise<string[]> {
+    const roles = await this.db.role.findMany({ where: { organizationId, permissions: permission } });
+    if (!roles.length) return [];
+    const assigns = await this.db.userRoleAssignment.findMany({ where: { roleId: { $in: roles.map((r) => r.id) } } });
+    const users = await this.db.user.findMany({ where: { id: { $in: [...new Set(assigns.map((a) => a.userId))] }, status: "ACTIVE" } });
+    return users.map((u) => u.id);
+  }
+
+  private canDecideRequests(auth: AuthContext) {
+    return hasPermission(auth.grants, "recruitment:approve") || hasPermission(auth.grants, "recruitment:approve_final");
+  }
+
+  /** A manager asks for a hire under them. It needs HR's approval and then the Super Admin's. */
+  async createRequest(auth: AuthContext, input: JobRequestInput, meta: RequestMeta): Promise<JobOpeningDto> {
+    if (!hasPermission(auth.grants, "recruitment:request")) throw AppError.forbidden();
+    if (!auth.employeeId) throw AppError.conflict("NO_EMPLOYEE_PROFILE", "Your sign-in is not linked to an employee record.");
+    const full: JobOpeningInput = { ...input, hiringManagerId: auth.employeeId, ctcMin: null, ctcMax: null };
+    await this.checkRefs(auth, full);
+    const row = await this.db.jobOpening.create({ data: { organizationId: auth.organizationId, ...input, hiringManagerId: auth.employeeId, status: "PENDING_APPROVAL", createdById: auth.userId, requestedById: auth.userId } });
+    await this.audit.record({ action: "recruitment.request_create", entityType: "JobOpening", entityId: row.id, actor: auth, changes: { title: input.title, openings: input.openings }, meta });
+    const approvers = (await this.usersWith(auth.organizationId, "recruitment:approve")).filter((u) => u !== auth.userId);
+    await this.notifications.notify(approvers, { organizationId: auth.organizationId, kind: "recruitment.request", title: `${auth.displayName} asked for a hire: ${input.title}`, body: `${input.openings} opening${input.openings === 1 ? "" : "s"}. It needs HR approval, then the Super Admin's.`, link: "/recruitment/requests" });
+    return (await this.jobDtos([row], false))[0]!;
+  }
+
+  /** Approvers see every waiting or turned-down request; a manager sees only their own. */
+  async listRequests(auth: AuthContext): Promise<{ items: JobOpeningDto[]; canDecide: boolean }> {
+    const decide = this.canDecideRequests(auth) || this.canManage(auth);
+    if (!decide && !hasPermission(auth.grants, "recruitment:request")) throw AppError.forbidden();
+    const where = decide
+      ? { organizationId: auth.organizationId, requestedById: { $ne: null }, status: { $in: ["PENDING_APPROVAL", "REJECTED"] } }
+      : { organizationId: auth.organizationId, requestedById: auth.userId };
+    const rows = await this.db.jobOpening.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 200 });
+    return { items: await this.jobDtos(rows, this.canManage(auth)), canDecide: this.canDecideRequests(auth) };
+  }
+
+  async decideRequest(auth: AuthContext, id: string, input: JobRequestDecisionInput, meta: RequestMeta): Promise<JobOpeningDto> {
+    if (!this.canDecideRequests(auth)) throw AppError.forbidden();
+    const job = await this.jobOrThrow(auth, id);
+    if (!job.requestedById || job.status !== "PENDING_APPROVAL") throw AppError.conflict("NOT_PENDING", "This request is not waiting for a decision.");
+    if (job.requestedById === auth.userId) throw AppError.forbidden("OWN_REQUEST", "You cannot decide a request you made yourself.");
+    const requester = [job.requestedById];
+
+    if (input.decision === "REJECT") {
+      const row = await this.db.jobOpening.update({ where: { id }, data: { status: "REJECTED", decisionNote: input.note } });
+      await this.audit.record({ action: "recruitment.request_reject", entityType: "JobOpening", entityId: id, actor: auth, changes: { note: input.note }, meta });
+      await this.notifications.notify(requester, { organizationId: auth.organizationId, kind: "recruitment.request_decided", title: `Your hiring request was turned down: ${job.title}`, body: input.note ?? "", link: "/recruitment/requests" });
+      return (await this.jobDtos([row], this.canManage(auth)))[0]!;
+    }
+
+    if (!job.hrApprovedById) {
+      if (!hasPermission(auth.grants, "recruitment:approve")) throw AppError.forbidden("HR_APPROVAL_FIRST", "HR has to approve this first.");
+      const row = await this.db.jobOpening.update({ where: { id }, data: { hrApprovedById: auth.userId, hrApprovedAt: new Date() } });
+      await this.audit.record({ action: "recruitment.request_hr_approve", entityType: "JobOpening", entityId: id, actor: auth, changes: {}, meta });
+      const finals = (await this.usersWith(auth.organizationId, "recruitment:approve_final")).filter((u) => u !== auth.userId);
+      await this.notifications.notify(finals, { organizationId: auth.organizationId, kind: "recruitment.request", title: `Hiring request waiting for you: ${job.title}`, body: "HR has approved it. It needs the Super Admin's approval to open.", link: "/recruitment/requests" });
+      return (await this.jobDtos([row], this.canManage(auth)))[0]!;
+    }
+
+    if (!hasPermission(auth.grants, "recruitment:approve_final")) throw AppError.forbidden("SUPER_ADMIN_APPROVAL", "Only a Super Admin can give the final approval.");
+    if (job.hrApprovedById === auth.userId) throw AppError.conflict("SAME_APPROVER", "A different person has to give the final approval.");
+    const row = await this.db.jobOpening.update({ where: { id }, data: { finalApprovedById: auth.userId, finalApprovedAt: new Date(), status: "OPEN" } });
+    await this.audit.record({ action: "recruitment.request_final_approve", entityType: "JobOpening", entityId: id, actor: auth, changes: {}, meta });
+    await this.notifications.notify(requester, { organizationId: auth.organizationId, kind: "recruitment.request_decided", title: `Your hiring request was approved: ${job.title}`, body: "It is now an open position and recruiters can add candidates.", link: "/recruitment/requests" });
+    return (await this.jobDtos([row], this.canManage(auth)))[0]!;
   }
 
   // ------------------------------------------------------------------- candidates
@@ -187,6 +265,7 @@ export class RecruitmentService {
   async addCandidate(auth: AuthContext, jobId: string, input: CandidateInput, file: Express.Multer.File | undefined, meta: RequestMeta): Promise<CandidateDto> {
     this.assertManage(auth);
     const job = await this.jobOrThrow(auth, jobId);
+    if (job.status === "PENDING_APPROVAL" || job.status === "REJECTED") throw AppError.conflict("JOB_NOT_APPROVED", "This hiring request is not approved yet.");
     if (job.status === "CLOSED") throw AppError.conflict("JOB_CLOSED", "This opening is closed. Open it again to add candidates.");
     const email = input.email.toLowerCase();
     if (await this.db.jobApplication.findFirst({ where: { jobId, email } })) throw AppError.conflict("ALREADY_APPLIED", "This person is already a candidate for this opening.");

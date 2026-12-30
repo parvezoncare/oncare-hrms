@@ -11,8 +11,8 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 const monthLabel = (m: string) => `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const rupees = (paise: number) => Math.round(paise) / 100;
-const TYPES = ["FULL_TIME", "PART_TIME", "CONTRACT", "INTERN", "CONSULTANT"] as const;
-const TYPE_LABEL: Record<string, string> = { FULL_TIME: "Full time", PART_TIME: "Part time", CONTRACT: "Contract", INTERN: "Intern", CONSULTANT: "Consultant" };
+const TYPES = ["FULL_TIME", "CONTRACT", "INTERN", "CONSULTANT"] as const;
+const TYPE_LABEL: Record<string, string> = { FULL_TIME: "Full time", CONTRACT: "Contract", INTERN: "Intern", CONSULTANT: "Consultant" };
 const TICKET_LABEL: Record<string, string> = { HR_QUERY: "HR question", PAYROLL: "Payroll", LEAVE_ATTENDANCE: "Leave or attendance", IT_SUPPORT: "IT support", ASSET: "Asset", FACILITIES: "Facilities", OTHER: "Other" };
 const ASSET_LABEL: Record<string, string> = { LAPTOP: "Laptop", DESKTOP: "Desktop", PHONE: "Phone", SIM_CARD: "SIM card", ID_CARD: "ID card", ACCESS_CARD: "Access card", UNIFORM: "Uniform", EQUIPMENT: "Equipment", FURNITURE: "Furniture", OTHER: "Other" };const csvCell = (v: ReportCell): string => {
   const s = v === null ? "" : String(v);

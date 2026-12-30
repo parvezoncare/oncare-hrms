@@ -48,7 +48,7 @@ const HEAD_OFFICE: DepartmentSeed[] = [
   { code: "FIN", name: "Finance", posts: [{ code: "finance", name: "Finance" }] },
   { code: "TECH", name: "Tech", posts: [{ code: "tech", name: "Tech" }] },
   { code: "OPS", name: "Operations", posts: [{ code: "operations", name: "Operations" }] },
-  { code: "BD", name: "BD", posts: [{ code: "bd_executive", name: "BD Executive" }] },
+  { code: "SALES", name: "Sales", posts: [{ code: "bd_executive", name: "BD Executive" }] },
 ];
 
 const HOSPITAL: DepartmentSeed[] = [

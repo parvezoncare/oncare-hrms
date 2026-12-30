@@ -67,9 +67,9 @@ test("an employee punches in only from inside the geofence, and cannot punch twi
   await expect(page.getByRole("button", { name: "Punch out" })).toBeVisible();
   await expect(page.getByText("Punched in").first()).toBeVisible();
 
-  // An immediate second punch is ignored.
-  await page.getByRole("button", { name: "Punch out" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Wait 30 seconds" })).toBeVisible();
+  // The button locks right after a punch (two hours in real use; 30 seconds in the test setup).
+  await expect(page.getByRole("button", { name: "Punch out" })).toBeDisabled();
+  await expect(page.getByText(/Next punch opens in/)).toBeVisible();
 
   // My attendance shows today as present on the calendar.
   await page.goto("/attendance");

@@ -119,6 +119,7 @@ export const NAV: NavGroup[] = [
     label: "Recruitment",
     items: [
       { label: "Job openings", href: "/recruitment", icon: UserSearch, permission: "recruitment:read", keywords: ["hiring", "vacancy", "candidates", "applicants", "pipeline", "offer", "jobs"], exact: true },
+      { label: "Hiring requests", href: "/recruitment/requests", icon: ClipboardList, anyOf: ["recruitment:request", "recruitment:approve", "recruitment:approve_final"], keywords: ["new hire", "vacancy request", "headcount", "approve hiring"] },
       { label: "My interviews", href: "/recruitment/interviews", icon: MessagesSquare, permission: "recruitment:interview", keywords: ["feedback", "interviewer", "candidate rating"] },
     ],
   },

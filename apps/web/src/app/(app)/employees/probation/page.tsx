@@ -102,6 +102,7 @@ export default function ProbationPage() {
     },
     { key: "joined", header: "Joined", hideOnMobile: true, cell: (r) => (r.dateOfJoining ? longDate(r.dateOfJoining) : "—") },
     { key: "ends", header: "Probation ends", cell: (r) => longDate(r.probationEndDate) },
+    { key: "pstatus", header: "Status", cell: (r) => <Badge tone={r.probationStatus === "EXTENDED" ? "warning" : "info"}>{r.probationStatus === "EXTENDED" ? "Extended" : "Ongoing"}</Badge> },
     {
       key: "left",
       header: "",

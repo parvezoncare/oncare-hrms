@@ -17,7 +17,7 @@ import { page } from "../org/list";
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 const flowOf = (r: SeparationRow): Flow => ({ steps: r.steps?.length ? r.steps : [{ approver: "MANAGER", roleKey: null }], step: r.step ?? 0, trail: r.trail ?? [] });
-const WHAT: Record<SeparationRow["type"], string> = { RESIGNATION: "resignation", TERMINATION: "termination", RETIREMENT: "retirement", END_OF_CONTRACT: "end of contract", ABSCONDING: "absconding" };
+const WHAT: Record<SeparationRow["type"], string> = { RESIGNATION: "resignation", TERMINATION: "termination", ABSCONDING: "absconding" };
 
 /** What has to be done before someone's exit is closed. HR ticks these off. */
 export const EXIT_CHECKLIST = [
@@ -94,10 +94,11 @@ export class SeparationsService {
     if (await this.activeFor(employee.id)) throw AppError.conflict("ALREADY_LEAVING", "This person already has an exit in progress.");
     const today = istDateKey(new Date());
     const centreId = await this.centreOf(employee.id);
+    const lastWorkingDate = input.type === "ABSCONDING" ? today : input.lastWorkingDate!;
     const row = await this.db.transaction(async (tx) => {
       const created = await this.db.separation.create({
         data: {
-          organizationId: auth.organizationId, employeeId: employee.id, centreId, type: input.type, reason: input.reason, noticeDate: today, lastWorkingDate: input.lastWorkingDate, status: "APPROVED", requestedById: auth.userId,
+          organizationId: auth.organizationId, employeeId: employee.id, centreId, type: input.type, reason: input.reason, noticeDate: today, lastWorkingDate, status: "APPROVED", requestedById: auth.userId,
           decidedById: auth.userId, decidedAt: new Date(), decisionNote: null,
           steps: [], step: 0, trail: [{ userId: auth.userId, name: auth.displayName, step: 0, decision: "APPROVE", note: "Recorded by HR", at: new Date() }],
           checklist: EXIT_CHECKLIST.map((c) => ({ ...c, done: false, doneAt: null, doneById: null, note: null })),
@@ -105,7 +106,7 @@ export class SeparationsService {
         tx,
       });
       await this.employees.setNoticeStatus(tx, auth, employee.id, "ON_NOTICE", meta);
-      await this.audit.record({ action: "separation.initiate", entityType: "Separation", entityId: created.id, actor: auth, changes: { type: input.type, lastWorkingDate: input.lastWorkingDate }, meta }, tx);
+      await this.audit.record({ action: "separation.initiate", entityType: "Separation", entityId: created.id, actor: auth, changes: { type: input.type, lastWorkingDate }, meta }, tx);
       return created;
     });
     await this.announceApproved(row);

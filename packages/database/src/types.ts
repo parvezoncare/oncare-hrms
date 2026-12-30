@@ -8,7 +8,7 @@ export type ClientType = "WEB" | "MOBILE";
 export type ScopeType = "ORGANIZATION" | "LEGAL_ENTITY" | "CENTRE" | "TEAM" | "SELF";
 export type LoginFailureReason = "UNKNOWN_USER" | "BAD_PASSWORD" | "ACCOUNT_LOCKED" | "ACCOUNT_DISABLED" | "BAD_MFA_CODE";
 export type EmployeeStatus = "PRE_JOINING" | "ACTIVE" | "ON_NOTICE" | "EXITED" | "ARCHIVED";
-export type EmploymentType = "FULL_TIME" | "PART_TIME" | "CONTRACT" | "INTERN" | "CONSULTANT";
+export type EmploymentType = "FULL_TIME" | "CONTRACT" | "INTERN" | "CONSULTANT";
 export type ApprovalKind = "LEAVE" | "COMP_OFF" | "ENCASHMENT" | "REGULARIZATION" | "SEPARATION" | "EXPENSE";
 export interface ExpenseCategoryRow {
   id: string;
@@ -46,7 +46,7 @@ export interface ExpenseClaimRow {
   createdAt: Date;
   updatedAt: Date;
 }
-export type SeparationType = "RESIGNATION" | "TERMINATION" | "RETIREMENT" | "END_OF_CONTRACT" | "ABSCONDING";
+export type SeparationType = "RESIGNATION" | "TERMINATION" | "ABSCONDING";
 export interface SeparationChecklistRow {
   key: string;
   label: string;
@@ -338,6 +338,7 @@ export interface EmployeeRow extends Stamped {
   /** Who decides this person's leave in addition to their role scope. Null means the reporting manager. */
   leaveApproverId: string | null;
   probationEndDate: Date | null;
+  probationExtended?: boolean;
   confirmationDate: Date | null;
   panEnc: string | null;
   panLast4: string | null;
@@ -851,7 +852,17 @@ export interface JobOpeningRow {
   description: string | null;
   requirements: string | null;
   hiringManagerId: string | null;
-  status: "OPEN" | "ON_HOLD" | "CLOSED";
+  status: "OPEN" | "ON_HOLD" | "CLOSED" | "PENDING_APPROVAL" | "REJECTED";
+  /** Yearly pay range for the post, in paise. Set by HR only. */
+  ctcMinPaise?: number | null;
+  ctcMaxPaise?: number | null;
+  /** Set when a manager asked for the hire: the user who asked, and the two approvals it needs. */
+  requestedById?: string | null;
+  hrApprovedById?: string | null;
+  hrApprovedAt?: Date | null;
+  finalApprovedById?: string | null;
+  finalApprovedAt?: Date | null;
+  decisionNote?: string | null;
   closedAt: Date | null;
   createdById: string | null;
   createdAt: Date;

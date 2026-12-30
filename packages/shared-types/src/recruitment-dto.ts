@@ -1,4 +1,4 @@
-export type JobStatus = "OPEN" | "ON_HOLD" | "CLOSED";
+export type JobStatus = "OPEN" | "ON_HOLD" | "CLOSED" | "PENDING_APPROVAL" | "REJECTED";
 export type ApplicationStage = "APPLIED" | "SCREENING" | "INTERVIEW" | "OFFER" | "HIRED" | "REJECTED" | "WITHDRAWN";
 export type CandidateSource = "REFERRAL" | "JOB_PORTAL" | "WEBSITE" | "WALK_IN" | "CAMPUS" | "AGENCY" | "OTHER";
 
@@ -13,6 +13,11 @@ export interface JobOpeningDto {
   description: string | null;
   requirements: string | null;
   hiringManager: { id: string; name: string } | null;
+  /** Yearly pay range in rupees. Only people who manage recruitment see it. */
+  ctcMin: number | null;
+  ctcMax: number | null;
+  /** Present when a manager asked for this hire: who asked, and where the two approvals stand. */
+  request: { requestedBy: string | null; hrApproved: boolean; finalApproved: boolean; note: string | null } | null;
   status: JobStatus;
   createdAt: string;
   closedAt: string | null;

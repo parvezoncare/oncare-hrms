@@ -13,8 +13,8 @@ async function pickEmployment(page: Page, centre: string, department: string, po
   await page.getByLabel("Centre", { exact: true }).selectOption({ label: centre });
   await expect(page.getByLabel("Department", { exact: true })).toBeEnabled();
   await page.getByLabel("Department", { exact: true }).selectOption({ label: department });
-  await expect(page.getByLabel("Post", { exact: true })).toBeEnabled();
-  await page.getByLabel("Post", { exact: true }).selectOption({ label: post });
+  await expect(page.getByLabel("Designation", { exact: true })).toBeEnabled();
+  await page.getByLabel("Designation", { exact: true }).selectOption({ label: post });
 }
 
 test("posts for the head office exist before hiring there", async ({ page }) => {
@@ -138,7 +138,7 @@ test("transfer keeps the old terms in the history", async ({ page }) => {
   await dialog.getByLabel("Effective from").fill("2026-01-01");
   await dialog.getByLabel("Centre", { exact: true }).selectOption({ label: "Bengaluru" });
   await dialog.getByLabel("Department", { exact: true }).selectOption({ label: "Nursing" });
-  await dialog.getByLabel("Post", { exact: true }).selectOption({ label: "Staff Nurse" });
+  await dialog.getByLabel("Designation", { exact: true }).selectOption({ label: "Staff Nurse" });
   await dialog.getByLabel("Reason").fill("Moved to hospital operations");
   await dialog.getByRole("button", { name: "Save new terms" }).click();
   await expect(dialog).toBeHidden();

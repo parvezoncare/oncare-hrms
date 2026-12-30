@@ -68,6 +68,9 @@ export const PERMISSION_CATALOG = {
     "recruitment:read": "View job openings and candidates",
     "recruitment:manage": "Create job openings, add candidates, move them through hiring, make offers and hire",
     "recruitment:interview": "See the interviews you are asked to take and give feedback",
+    "recruitment:request": "Ask for a new hire under you (needs HR and Super Admin approval)",
+    "recruitment:approve": "Give the HR approval to a manager's hiring request",
+    "recruitment:approve_final": "Give the final (Super Admin) approval to a hiring request",
   },
   onboarding: {
     "onboarding:participate": "Do your own onboarding tasks, and those given to you as a manager",

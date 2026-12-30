@@ -16,7 +16,7 @@ export const CLIENT_TYPE = ["WEB", "MOBILE"] as const;
 export const SCOPE_TYPE = ["ORGANIZATION", "LEGAL_ENTITY", "CENTRE", "TEAM", "SELF"] as const;
 export const LOGIN_FAILURE = ["UNKNOWN_USER", "BAD_PASSWORD", "ACCOUNT_LOCKED", "ACCOUNT_DISABLED", "BAD_MFA_CODE"] as const;
 export const EMPLOYEE_STATUS = ["PRE_JOINING", "ACTIVE", "ON_NOTICE", "EXITED", "ARCHIVED"] as const;
-export const EMPLOYMENT_TYPE = ["FULL_TIME", "PART_TIME", "CONTRACT", "INTERN", "CONSULTANT"] as const;
+export const EMPLOYMENT_TYPE = ["FULL_TIME", "CONTRACT", "INTERN", "CONSULTANT"] as const;
 export const GENDER = ["MALE", "FEMALE", "OTHER"] as const;
 export const MARITAL_STATUS = ["SINGLE", "MARRIED", "DIVORCED", "WIDOWED"] as const;
 export const CENTRE_TYPE = ["HEAD_OFFICE", "HOSPITAL", "OTHER"] as const;
@@ -279,6 +279,8 @@ export const employeeSchema = new Schema(
     /** Who decides this person's leave in addition to the people their role scope covers. Empty means the reporting manager. */
     leaveApproverId: ref(false),
     probationEndDate: nullable(Date),
+    /** True once HR has pushed the end of probation later (the policy allows one extension). */
+    probationExtended: { type: Boolean, default: false },
     confirmationDate: nullable(Date),
     panEnc: nullable(String),
     panLast4: nullable(String),
@@ -735,7 +737,7 @@ export const notificationSchema = new Schema(
 notificationSchema.index({ userId: 1, createdAt: -1 });
 notificationSchema.index({ userId: 1, readAt: 1 });
 
-export const SEPARATION_TYPE = ["RESIGNATION", "TERMINATION", "RETIREMENT", "END_OF_CONTRACT", "ABSCONDING"] as const;
+export const SEPARATION_TYPE = ["RESIGNATION", "TERMINATION", "ABSCONDING"] as const;
 /** Someone leaving: asked for by the employee (resignation) or started by HR, approved, then closed once the exit checklist is done. */
 export const separationSchema = new Schema(
   {
@@ -984,9 +986,17 @@ export const jobOpeningSchema = new Schema(
     description: nullable(String),
     requirements: nullable(String),
     hiringManagerId: ref(false),
-    status: { ...oneOf(["OPEN", "ON_HOLD", "CLOSED"]), default: "OPEN" },
+    status: { ...oneOf(["OPEN", "ON_HOLD", "CLOSED", "PENDING_APPROVAL", "REJECTED"]), default: "OPEN" },
     closedAt: nullable(Date),
     createdById: ref(false),
+    ctcMinPaise: nullable(Number),
+    ctcMaxPaise: nullable(Number),
+    requestedById: ref(false),
+    hrApprovedById: ref(false),
+    hrApprovedAt: nullable(Date),
+    finalApprovedById: ref(false),
+    finalApprovedAt: nullable(Date),
+    decisionNote: nullable(String),
   },
   stamped,
 );

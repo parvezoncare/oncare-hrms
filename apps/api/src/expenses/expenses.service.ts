@@ -28,14 +28,16 @@ const DEFAULT_CATEGORIES: { code: string; name: string; maxPerClaimPaise: number
   { code: "TRAVEL", name: "Travel", maxPerClaimPaise: null, requiresReceipt: true },
   { code: "FOOD", name: "Food and refreshments", maxPerClaimPaise: 150_000, requiresReceipt: true },
   { code: "STAY", name: "Accommodation", maxPerClaimPaise: null, requiresReceipt: true },
-  { code: "PHONE", name: "Phone and internet", maxPerClaimPaise: 100_000, requiresReceipt: true },
   { code: "SUPPLIES", name: "Medical and office supplies", maxPerClaimPaise: null, requiresReceipt: true },
   { code: "OTHER", name: "Other", maxPerClaimPaise: 50_000, requiresReceipt: false },
 ];
 
-/** A receipt is a picture or a PDF, recognised by the file's own first bytes. */
+/** A receipt is a picture, a PDF or an Excel sheet, recognised by the file's own first bytes. */
 function sniffReceipt(bytes: Buffer): { mime: string; ext: string } | null {
   if (bytes.subarray(0, 5).toString("latin1") === "%PDF-") return { mime: "application/pdf", ext: "pdf" };
+  // .xlsx is a zip archive; the older .xls is an OLE compound file.
+  if (bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04) return { mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ext: "xlsx" };
+  if (bytes.subarray(0, 8).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]))) return { mime: "application/vnd.ms-excel", ext: "xls" };
   return sniffImage(bytes);
 }
 
@@ -126,7 +128,7 @@ export class ExpensesService {
     let receipt: { mime: string; ext: string } | null = null;
     if (file) {
       receipt = sniffReceipt(file.buffer);
-      if (!receipt) throw AppError.badRequest("FILE_TYPE_NOT_ALLOWED", "Attach a PDF, JPEG, PNG or WebP file.");
+      if (!receipt) throw AppError.badRequest("FILE_TYPE_NOT_ALLOWED", "Attach a PDF, JPEG, PNG, WebP or Excel file.");
     }
     const employment = await this.db.employment.findFirst({ where: { employeeId: employee.id, effectiveTo: null } });
     if (!employment) throw AppError.conflict("NO_CURRENT_EMPLOYMENT", "You have no current centre.");

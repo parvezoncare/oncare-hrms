@@ -22,17 +22,22 @@ export const FRAPPE_BRANCH_TO_CENTRE: Record<string, string> = {
 };
 
 /** Frappe departments Oncare chose not to bring over yet. Rows in them are skipped, not failed. */
-export const FRAPPE_SKIPPED_DEPARTMENTS = ["insurance", "medical directorate"];
+export const FRAPPE_SKIPPED_DEPARTMENTS: string[] = [];
 
 /** Frappe department to Head Office department code. */
 export const FRAPPE_HO_DEPARTMENTS: Record<string, string> = {
-  sales: "BD",
-  "offline sales": "BD",
-  branding: "MKT",
+  sales: "SALES",
+  "offline sales": "OFFSALES",
+  insurance: "INS",
+  "medical directorate": "MEDDIR",
+  "clinical affairs": "CLINAFF",
+  data: "DATA",
+  branding: "BRAND",
   marketing: "MKT",
   finance: "FIN",
   "human resources": "HR",
-  "licensing and compliances": "HR",
+  "licensing and compliances": "LICOMP",
+  "licensing & compliances": "LICOMP",
   tech: "TECH",
   operations: "OPS",
   "city ops": "OPS",
@@ -46,6 +51,13 @@ export const EXTRA_HO_DEPARTMENTS = [
   { code: "PROC", name: "Procurement & Compliances" },
   { code: "PHARMA", name: "Pharmacy" },
   { code: "MGMT", name: "Management" },
+  { code: "OFFSALES", name: "Offline Sales" },
+  { code: "INS", name: "Insurance" },
+  { code: "BRAND", name: "Branding" },
+  { code: "MEDDIR", name: "Medical Directorate" },
+  { code: "CLINAFF", name: "Clinical Affairs" },
+  { code: "LICOMP", name: "Licensing and Compliances" },
+  { code: "DATA", name: "Data" },
 ];
 
 /** Spellings that mean the same post. */
@@ -53,7 +65,7 @@ export const FRAPPE_DESIGNATION_ALIASES: Record<string, string> = { bdm: "Busine
 
 /** Posts Frappe has at Head Office, by Head Office department code. Created by the structure script. */
 export const HO_POSTS: Record<string, string[]> = {
-  BD: ["General Manager", "Senior Manager", "Team Lead", "Business Development Manager", "Business Development Associate", "Business Development Executive", "Head - Business Development & Partnership"],
+  SALES: ["General Manager", "Senior Manager", "Team Lead", "Business Development Manager", "Business Development Associate", "Business Development Executive", "Head - Business Development & Partnership"],
   MKT: ["Manager - Brand & Growth", "Manager", "Seo Specialist", "Graphics Designer", "Video Producer", "Business Development Executive", "Intern"],
   FIN: ["Senior Manager", "Manager", "Data Analytics"],
   HR: ["Executive", "Licensing Specialist"],

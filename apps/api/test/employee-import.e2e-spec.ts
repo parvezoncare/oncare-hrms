@@ -170,8 +170,10 @@ describe("incomplete profiles and the Frappe HR export", () => {
   beforeAll(async () => {
     ho = await ctx.db.centre.create({ data: { organizationId: ctx.orgId, legalEntityId: s.le.id, code: "HO", name: "Head Office", type: "HEAD_OFFICE" } });
     const noida = await ctx.db.centre.create({ data: { organizationId: ctx.orgId, legalEntityId: s.le.id, code: "NOI", name: "Noida", type: "HOSPITAL" } });
-    const bd = await ctx.db.department.create({ data: { organizationId: ctx.orgId, centreId: ho.id, code: "BD", name: "BD" } });
+    const bd = await ctx.db.department.create({ data: { organizationId: ctx.orgId, centreId: ho.id, code: "SALES", name: "Sales" } });
     await ctx.db.designation.create({ data: { organizationId: ctx.orgId, departmentId: bd.id, centreId: ho.id, code: "business_development_manager", name: "Business Development Manager" } });
+    const ins = await ctx.db.department.create({ data: { organizationId: ctx.orgId, centreId: ho.id, code: "INS", name: "Insurance" } });
+    await ctx.db.designation.create({ data: { organizationId: ctx.orgId, departmentId: ins.id, centreId: ho.id, code: "manager", name: "Manager" } });
     const nurs = await ctx.db.department.create({ data: { organizationId: ctx.orgId, centreId: noida.id, code: "NURS", name: "Nursing" } });
     await ctx.db.designation.create({ data: { organizationId: ctx.orgId, departmentId: nurs.id, centreId: noida.id, code: "nursing_executive", name: "Nursing Executive" } });
   });
@@ -221,7 +223,7 @@ describe("incomplete profiles and the Frappe HR export", () => {
       ["ONC905", "Under", "Insurance", "under@frappe.test", "Registered Office", "Sales - AHSPL", "BDM", "ONC904", "Active", "Full-time"],
     ]);
     const res = await send(admin, csv, false);
-    expect(res.body).toMatchObject({ imported: 4, skipped: 2, failed: 0 });
+    expect(res.body).toMatchObject({ imported: 5, skipped: 1, failed: 0 });
     expect(res.body.rows.map((r: { line: number }) => r.line)).toEqual([2, 3, 4, 5, 6, 7]);
     const by = async (code: string) => {
       const e = await ctx.db.employee.findFirstOrThrow({ where: { employeeCode: code } });
@@ -237,10 +239,10 @@ describe("incomplete profiles and the Frappe HR export", () => {
     expect(nina.emp.reportingManagerId).toBe(boss.e.id);
     expect((await ctx.db.centre.findByIdOrThrow(nina.emp.centreId)).code).toBe("NOI");
     expect((await ctx.db.designation.findByIdOrThrow(nina.emp.designationId)).name).toBe("Nursing Executive");
-    expect(await ctx.db.employee.count({ where: { employeeCode: { $in: ["ONC903", "ONC904"] } } })).toBe(0);
+    expect(await ctx.db.employee.count({ where: { employeeCode: "ONC903" } })).toBe(0);
     const under = await by("ONC905");
-    expect(under.emp.reportingManagerId).toBeNull();
-    expect(res.body.rows[5].warnings[0]).toContain("ONC904");
+    expect(under.emp.reportingManagerId).toBe((await by("ONC904")).e.id);
+    expect(res.body.rows[5].warnings ?? []).toEqual([]);
     expect(res.body.rows[3]).toMatchObject({ status: "SKIPPED", action: "SKIP" });
   });
 });

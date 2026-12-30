@@ -8,7 +8,7 @@ export type UserStatus = (typeof USER_STATUSES)[number];
 export const EMPLOYEE_STATUSES = ["PRE_JOINING", "ACTIVE", "ON_NOTICE", "EXITED", "ARCHIVED"] as const;
 export type EmployeeStatus = (typeof EMPLOYEE_STATUSES)[number];
 
-export const EMPLOYMENT_TYPES = ["FULL_TIME", "PART_TIME", "CONTRACT", "INTERN", "CONSULTANT"] as const;
+export const EMPLOYMENT_TYPES = ["FULL_TIME", "CONTRACT", "INTERN", "CONSULTANT"] as const;
 export type EmploymentType = (typeof EMPLOYMENT_TYPES)[number];
 
 export const GENDERS = ["MALE", "FEMALE", "OTHER"] as const;

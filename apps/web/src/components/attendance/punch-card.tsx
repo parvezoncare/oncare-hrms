@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Clock, LogIn, LogOut, MapPin } from "lucide-react";
 import { toast } from "sonner";
@@ -23,6 +23,12 @@ function currentPosition(): Promise<GeolocationPosition> {
   });
 }
 
+/** "1 h 59 min" style wait left, from a number of milliseconds. */
+function waitText(ms: number): string {
+  const mins = Math.max(1, Math.ceil(ms / 60_000));
+  return mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : `${mins} min`;
+}
+
 /**
  * Punch in / out for yourself. At a centre with a geofence the browser's position is sent with the
  * punch and the server checks the distance; elsewhere no location is asked for.
@@ -32,6 +38,16 @@ export function PunchCard({ compact = false }: { compact?: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [camera, setCamera] = useState(false);
   const today = useQuery({ queryKey: ["attendance", "today"], queryFn: () => api.attendance.today(), refetchInterval: 60_000 });
+  // A punch locks the button for two hours; tick once a second only while it is locked.
+  const lockedUntil = today.data?.lockedUntil ? Date.parse(today.data.lockedUntil) : 0;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!lockedUntil || lockedUntil <= Date.now()) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [lockedUntil]);
+  const lockLeft = lockedUntil > now ? lockedUntil - now : 0;
 
   const punch = useMutation({
     mutationFn: async ({ d, selfie }: { d: AttendanceTodayDto; selfie?: string }) => {
@@ -99,9 +115,12 @@ export function PunchCard({ compact = false }: { compact?: boolean }) {
             </p>
           )}
         </div>
-        <Button size="lg" variant={d.nextAction === "IN" ? "primary" : "secondary"} loading={punch.isPending} onClick={() => (d.centre?.requireSelfie ? setCamera(true) : punch.mutate({ d }))} className="shrink-0">
-          {d.nextAction === "IN" ? <LogIn /> : <LogOut />} {d.nextAction === "IN" ? "Punch in" : "Punch out"}
-        </Button>
+        <div className="flex shrink-0 flex-col items-stretch gap-1 sm:items-end">
+          <Button size="lg" variant={d.nextAction === "IN" ? "primary" : "secondary"} loading={punch.isPending} disabled={lockLeft > 0} onClick={() => (d.centre?.requireSelfie ? setCamera(true) : punch.mutate({ d }))}>
+            {d.nextAction === "IN" ? <LogIn /> : <LogOut />} {d.nextAction === "IN" ? "Punch in" : "Punch out"}
+          </Button>
+          {lockLeft > 0 && <p className="text-xs text-subtle">{`Next punch opens in ${waitText(lockLeft)}`}</p>}
+        </div>
       </CardContent>
       {camera && (
         <CameraCapture

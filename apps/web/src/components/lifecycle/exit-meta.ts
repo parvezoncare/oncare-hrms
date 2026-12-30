@@ -11,8 +11,6 @@ export const SEPARATION_STATUS: Record<SeparationStatus, { label: string; tone: 
 export const SEPARATION_TYPE: { value: SeparationType; label: string }[] = [
   { value: "RESIGNATION", label: "Resignation" },
   { value: "TERMINATION", label: "Termination" },
-  { value: "RETIREMENT", label: "Retirement" },
-  { value: "END_OF_CONTRACT", label: "End of contract" },
   { value: "ABSCONDING", label: "Absconding" },
 ];
 export const SEPARATION_TYPE_LABEL = Object.fromEntries(SEPARATION_TYPE.map((t) => [t.value, t.label])) as Record<SeparationType, string>;

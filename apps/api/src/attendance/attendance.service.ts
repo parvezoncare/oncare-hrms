@@ -24,6 +24,7 @@ import type {
 } from "@peopleos/shared-types";
 import type { ManualDayInput, PunchInput, TeamQuery } from "@peopleos/validation";
 import { AccessService } from "../access/access.service";
+import { ENV, type Env } from "../config/env";
 import { AuditService, diff } from "../audit/audit.service";
 import { AppError } from "../common/app-error";
 import type { AuthContext, RequestMeta } from "../common/auth-context";
@@ -33,8 +34,6 @@ import { ShiftsService } from "../shifts/shifts.service";
 import { DB, type Db } from "../infra/infra.module";
 import { StorageService } from "../storage/storage.service";
 
-/** Two punches closer together than this are treated as an accidental double tap. */
-const COOLDOWN_SECONDS = 30;
 /** A position less precise than this cannot prove the person is inside the geofence. */
 const MAX_ACCURACY_M = 200;
 const TEAM_LIMIT = 5000;
@@ -87,7 +86,13 @@ export class AttendanceService {
     private readonly storage: StorageService,
     private readonly holidays: HolidaysService,
     private readonly shifts: ShiftsService,
+    @Inject(ENV) private readonly env: Env,
   ) {}
+
+  /** After a punch, the next one has to wait this long: the button stays off until then. */
+  private get lockMs() {
+    return this.env.PUNCH_LOCK_SECONDS * 1000;
+  }
 
   // ------------------------------------------------------------------ helpers
 
@@ -129,8 +134,10 @@ export class AttendanceService {
     const now = new Date();
 
     const last = await this.db.attendanceEvent.findFirst({ where: { employeeId: employee.id, source: { $ne: "MANUAL" } }, orderBy: [{ at: "desc" }, { id: "desc" }] });
-    if (last && now.getTime() - last.at.getTime() < COOLDOWN_SECONDS * 1000) {
-      throw AppError.conflict("TOO_SOON", `You punched a moment ago. Wait ${COOLDOWN_SECONDS} seconds before punching again.`);
+    if (last && now.getTime() - last.at.getTime() < this.lockMs) {
+      const wait = this.env.PUNCH_LOCK_SECONDS;
+      const text = wait >= 120 ? `${Math.ceil(wait / 60)} minutes` : `${wait} seconds`;
+      throw AppError.conflict("TOO_SOON", `You punched a moment ago. Wait ${text} between punches (it opens again at ${new Date(last.at.getTime() + this.lockMs).toISOString()}).`);
     }
     // An open punch-in closes with this punch, even after midnight (night shifts); the OUT belongs to the day of the IN.
     const closing = !!last && last.type === "IN" && now.getTime() - last.at.getTime() < OPEN_SHIFT_HOURS * 3_600_000;
@@ -222,7 +229,7 @@ export class AttendanceService {
 
   async today(auth: AuthContext): Promise<AttendanceTodayDto> {
     let date = istDateKey(new Date());
-    if (!auth.employeeId) return { date, employeeLinked: false, nextAction: "IN", day: null, events: [], centre: null };
+    if (!auth.employeeId) return { date, employeeLinked: false, nextAction: "IN", day: null, events: [], lockedUntil: null, centre: null };
     const { employee, centre } = await this.self(auth);
     // Someone still punched in from before midnight (a night shift) is shown on the day they came in.
     const last = await this.db.attendanceEvent.findFirst({ where: { employeeId: employee.id, source: { $ne: "MANUAL" } }, orderBy: [{ at: "desc" }, { id: "desc" }] });
@@ -235,6 +242,7 @@ export class AttendanceService {
       nextAction: events.length && events[events.length - 1]!.type === "IN" ? "OUT" : "IN",
       day: day ? dayDto(date, day, null) : null,
       events: events.map((e: AttendanceEventRow) => ({ id: e.id, type: e.type, at: e.at.toISOString(), source: e.source, withinGeofence: e.withinGeofence, distanceM: e.distanceM, hasSelfie: !!e.selfieKey, placeName: e.placeName ?? null })),
+      lockedUntil: last && last.at.getTime() + this.lockMs > Date.now() ? new Date(last.at.getTime() + this.lockMs).toISOString() : null,
       centre: { id: centre.id, name: centre.name, geofence: hasCentrePoint(centre), radiusM: centre.geofenceRadiusM ?? 100, workStart: centre.workStart ?? "09:00", workEnd: centre.workEnd ?? "18:00", requireSelfie: centre.requireSelfie ?? false },
     };
   }
@@ -449,7 +457,22 @@ export class AttendanceService {
     }
     const filtered = q.status ? rows.filter((r) => r.status === q.status) : rows;
     const start = (q.page - 1) * q.pageSize;
-    return { date, items: filtered.slice(start, start + q.pageSize), total: filtered.length, page: q.page, pageSize: q.pageSize, summary };
+    const pageRows = filtered.slice(start, start + q.pageSize);
+    // Where each person punched in and out: only for the rows being shown.
+    const shownIds = pageRows.map((r) => r.employee.id);
+    const events = shownIds.length ? await this.db.attendanceEvent.findMany({ where: { employeeId: { $in: shownIds }, date }, orderBy: { at: "asc" } }) : [];
+    const eventsOf = new Map<string, AttendanceEventRow[]>();
+    for (const e of events) eventsOf.set(e.employeeId, [...(eventsOf.get(e.employeeId) ?? []), e]);
+    const centreNameOf = new Map(people.map((p) => [p.id, centreById.get(employmentOf.get(p.id)?.centreId ?? "")?.name ?? null]));
+    const placeOf = (employeeId: string, e: AttendanceEventRow | undefined): PunchPlaceDto | null => {
+      if (!e || typeof e.latitude !== "number" || typeof e.longitude !== "number") return null;
+      return { label: e.placeName ?? (e.withinGeofence ? (centreNameOf.get(employeeId) ?? null) : null), latitude: e.latitude, longitude: e.longitude, distanceM: e.distanceM, withinGeofence: e.withinGeofence };
+    };
+    const items = pageRows.map((r) => {
+      const list = eventsOf.get(r.employee.id) ?? [];
+      return { ...r, inPlace: placeOf(r.employee.id, list.find((e) => e.type === "IN")), outPlace: placeOf(r.employee.id, [...list].reverse().find((e) => e.type === "OUT")) };
+    });
+    return { date, items, total: filtered.length, page: q.page, pageSize: q.pageSize, summary };
   }
 
   // ------------------------------------------------------------ manual corrections

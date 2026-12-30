@@ -204,7 +204,7 @@ export class EmployeeImportService {
       "A file exported from Frappe HR (as CSV) can be imported as it is: ID, First Name, Last Name, Gender, Date of Birth, Date of Joining, Cell Number, Company Email, Branch, Department, Designation, Reports To and the rest are recognised. Branches and departments are mapped to Oncare's centres and departments; Insurance, Medical Directorate and employees with status Left are skipped.",
       "employeeCode is optional for new people: leave it blank to get the next number (ONC176, ONC177...), or fill it to keep an existing code from the old system.",
       "reportingManagerCode is the employeeCode of the manager. Managers may appear anywhere in the file.",
-      "employmentType: FULL_TIME, PART_TIME, CONTRACT, INTERN or CONSULTANT (blank means FULL_TIME for new people and no change for existing ones).",
+      "employmentType: FULL_TIME, CONTRACT, INTERN or CONSULTANT (blank means FULL_TIME for new people and no change for existing ones).",
     ];
     return { filename: "oncare-employee-import-template.csv", csv, notes };
   }

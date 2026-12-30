@@ -4,11 +4,12 @@ export interface ProbationItemDto {
   employee: { id: string; employeeCode: string; name: string; designation: string | null; department: string | null; centre: string | null; hasPhoto: boolean };
   dateOfJoining: string | null;
   probationEndDate: string;
+  probationStatus: "ONGOING" | "EXTENDED" | "COMPLETED" | null;
   /** Days until probation ends; negative when it is already over and not yet confirmed. */
   daysLeft: number;
 }
 
-export type SeparationType = "RESIGNATION" | "TERMINATION" | "RETIREMENT" | "END_OF_CONTRACT" | "ABSCONDING";
+export type SeparationType = "RESIGNATION" | "TERMINATION" | "ABSCONDING";
 export type SeparationStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "COMPLETED";
 
 export interface SeparationDto {

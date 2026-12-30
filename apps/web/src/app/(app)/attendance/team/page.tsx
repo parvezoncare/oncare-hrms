@@ -20,6 +20,15 @@ import { cn, initials } from "@/lib/utils";
 const PAGE_SIZE = 25;
 type Row = TeamAttendanceRowDto & { id: string };
 
+function PunchCell({ time, place }: { time: string; place?: { label: string | null; withinGeofence: boolean | null } | null }) {
+  return (
+    <div>
+      <span className="tabular-nums">{time}</span>
+      {place && <div className="max-w-48 truncate text-xs text-subtle" title={place.label ?? undefined}>{place.label ?? (place.withinGeofence ? "At the centre" : "Place not named")}</div>}
+    </div>
+  );
+}
+
 export default function TeamAttendancePage() {
   const { can } = useAuth();
   const [date, setDate] = useState(todayIst());
@@ -69,8 +78,8 @@ export default function TeamAttendancePage() {
         </div>
       ),
     },
-    { key: "in", header: "In", hideOnMobile: true, cell: (r) => <span className="tabular-nums">{timeIst(r.firstIn)}</span> },
-    { key: "out", header: "Out", hideOnMobile: true, cell: (r) => <span className="tabular-nums">{r.open ? "—" : timeIst(r.lastOut)}</span> },
+    { key: "in", header: "In", hideOnMobile: true, cell: (r) => <PunchCell time={timeIst(r.firstIn)} place={r.inPlace} /> },
+    { key: "out", header: "Out", hideOnMobile: true, cell: (r) => <PunchCell time={r.open ? "—" : timeIst(r.lastOut)} place={r.open ? null : r.outPlace} /> },
     { key: "worked", header: "Worked", hideOnMobile: true, cell: (r) => <span className="tabular-nums">{hours(r.workedMinutes)}</span> },
     ...(canManage
       ? [

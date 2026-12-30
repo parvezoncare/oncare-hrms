@@ -20,7 +20,7 @@ export async function signIn(page: Page, email: string, password: string) {
 export async function signOut(page: Page) {
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
-  await page.waitForURL("**/login");
+  await page.waitForURL((u) => u.pathname === "/login"); // a pending request may add ?next= before the redirect settles
 }
 
 /** RFC 6238 SHA-1 TOTP, so the test can act as the authenticator app. */

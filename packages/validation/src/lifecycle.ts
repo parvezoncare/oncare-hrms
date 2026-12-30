@@ -2,7 +2,7 @@ import { z } from "zod";
 import { idSchema, optionalText, paginationSchema, requiredText } from "./common";
 import { isoDateSchema } from "./employee";
 
-export const separationTypes = ["RESIGNATION", "TERMINATION", "RETIREMENT", "END_OF_CONTRACT", "ABSCONDING"] as const;
+export const separationTypes = ["RESIGNATION", "TERMINATION", "ABSCONDING"] as const;
 
 /** Confirm someone's probation, or give them more time. */
 export const probationActionSchema = z
@@ -24,12 +24,17 @@ export const resignationSchema = z.object({ lastWorkingDate: isoDateSchema, reas
 export type ResignationInput = z.infer<typeof resignationSchema>;
 
 /** HR ending someone's employment (or recording a resignation for them). */
-export const separationInitiateSchema = z.object({
-  employeeId: idSchema,
-  type: z.enum(separationTypes),
-  lastWorkingDate: isoDateSchema,
-  reason: requiredText(500),
-});
+export const separationInitiateSchema = z
+  .object({
+    employeeId: idSchema,
+    type: z.enum(separationTypes),
+    /** Not needed for absconding: the last working day is the day HR records it. */
+    lastWorkingDate: isoDateSchema.optional(),
+    reason: requiredText(500),
+  })
+  .superRefine((v, ctx) => {
+    if (v.type !== "ABSCONDING" && !v.lastWorkingDate) ctx.addIssue({ code: "custom", path: ["lastWorkingDate"], message: "Choose the last working day" });
+  });
 export type SeparationInitiateInput = z.infer<typeof separationInitiateSchema>;
 
 export const checklistToggleSchema = z.object({ done: z.boolean(), note: optionalText(200) });

@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Header, HttpCode, Param, Patch, Post, Put, Query, StreamableFile, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { memoryStorage } from "multer";
-import { candidateInputSchema, candidateMoveSchema, candidateSearchQuerySchema, hireInputSchema, idSchema, interviewFeedbackSchema, interviewInputSchema, jobListQuerySchema, jobOpeningInputSchema, jobStatusSchema, offerInputSchema, offerResponseSchema, peopleSearchQuerySchema } from "@peopleos/validation";
+import { candidateInputSchema, candidateMoveSchema, candidateSearchQuerySchema, hireInputSchema, idSchema, interviewFeedbackSchema, interviewInputSchema, jobListQuerySchema, jobOpeningInputSchema, jobRequestDecisionSchema, jobRequestSchema, jobStatusSchema, offerInputSchema, offerResponseSchema, peopleSearchQuerySchema } from "@peopleos/validation";
 import type { AuthContext, RequestMeta } from "../common/auth-context";
 import { CurrentAuth, Meta, RequirePermission } from "../common/decorators";
 import { parse } from "../common/zod";
@@ -12,6 +12,26 @@ const id = (raw: string) => parse(idSchema, raw);
 @Controller({ path: "recruitment", version: "1" })
 export class RecruitmentController {
   constructor(private readonly svc: RecruitmentService) {}
+
+  // ---- hiring requests from managers (HR approves, then the Super Admin)
+  @Get("requests")
+  @RequirePermission()
+  requests(@CurrentAuth() auth: AuthContext) {
+    return this.svc.listRequests(auth);
+  }
+
+  @Post("requests")
+  @RequirePermission("recruitment:request")
+  createRequest(@CurrentAuth() auth: AuthContext, @Body() body: unknown, @Meta() meta: RequestMeta) {
+    return this.svc.createRequest(auth, parse(jobRequestSchema, body), meta);
+  }
+
+  @Post("requests/:id/decision")
+  @HttpCode(200)
+  @RequirePermission()
+  decideRequest(@CurrentAuth() auth: AuthContext, @Param("id") p: string, @Body() body: unknown, @Meta() meta: RequestMeta) {
+    return this.svc.decideRequest(auth, id(p), parse(jobRequestDecisionSchema, body), meta);
+  }
 
   // ---- job openings
   @Get("jobs")

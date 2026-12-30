@@ -69,6 +69,7 @@ function EditDialog({ policy, onClose }: { policy: MyPolicyDto | "new"; onClose:
       <DialogContent size="lg">
         <form
           noValidate
+          className="flex min-h-0 flex-1 flex-col"
           onSubmit={(e) => {
             e.preventDefault();
             save.mutate();

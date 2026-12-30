@@ -125,7 +125,7 @@ describe("reports", () => {
     expect(csv.status).toBe(200);
     expect(csv.headers["content-disposition"]).toContain(`headcount-${today}.csv`);
     const text = csv.text.replace(/^\uFEFF/, "");
-    expect(text.split("\r\n")[0]).toBe("Centre,Total,Full time,Part time,Contract,Intern,Consultant,Men,Women,Other or not set");
+    expect(text.split("\r\n")[0]).toBe("Centre,Total,Full time,Contract,Intern,Consultant,Men,Women,Other or not set");
     expect(text).toContain(s.c2.name);
     expect(text.trimEnd().split("\r\n").pop()!.startsWith("All,")).toBe(true);
   });

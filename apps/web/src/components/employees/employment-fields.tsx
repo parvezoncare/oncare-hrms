@@ -9,7 +9,7 @@ import { EMPLOYMENT_TYPE_OPTIONS } from "./options";
 
 /**
  * Centre, department, post, employment type and reporting manager, wired so each choice narrows
- * the next one (a centre's departments, a department's posts). Used when hiring and when
+ * the next one (a centre's departments, a department's designations). Used when hiring and when
  * transferring. `managerLabel` is the display text of an already-chosen manager.
  */
 export function EmploymentFields({
@@ -65,9 +65,9 @@ export function EmploymentFields({
         placeholder: !centreId ? "Choose a centre first" : departments.isLoading ? "Loading…" : (departments.data?.items.length ? "Select department…" : "No departments in this centre yet"),
         onChange: () => setValue("designationId", ""),
       })}
-      {select("designationId", "Post", (posts.data?.items ?? []).map((p) => ({ value: p.id, label: p.name })), {
+      {select("designationId", "Designation", (posts.data?.items ?? []).map((p) => ({ value: p.id, label: p.name })), {
         disabled: !departmentId,
-        placeholder: !departmentId ? "Choose a department first" : posts.isLoading ? "Loading…" : (posts.data?.items.length ? "Select post…" : "No posts in this department yet"),
+        placeholder: !departmentId ? "Choose a department first" : posts.isLoading ? "Loading…" : (posts.data?.items.length ? "Select designation…" : "No posts in this department yet"),
       })}
       {select("employmentType", "Employment type", EMPLOYMENT_TYPE_OPTIONS, { placeholder: "Select type…" })}
       <Field label="Reporting manager" htmlFor="reportingManagerId" error={err("reportingManagerId")} help="Optional. Leave empty for someone who reports to no one." className="sm:col-span-2">

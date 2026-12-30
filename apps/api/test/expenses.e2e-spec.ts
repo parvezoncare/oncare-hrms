@@ -53,7 +53,7 @@ describe("expense categories", () => {
   it("start with a standard set, and only people who manage expenses can change them", async () => {
     const w = await person();
     const list = await get(w.token, "/expenses/categories?pageSize=50");
-    expect(list.body.items.map((c: { code: string }) => c.code)).toEqual(expect.arrayContaining(["TRAVEL", "FOOD", "STAY", "PHONE", "SUPPLIES", "OTHER"]));
+    expect(list.body.items.map((c: { code: string }) => c.code)).toEqual(expect.arrayContaining(["TRAVEL", "FOOD", "STAY", "SUPPLIES", "OTHER"]));
     expect(list.body.items.find((c: { code: string }) => c.code === "OTHER")).toMatchObject({ maxPerClaim: 500, requiresReceipt: false });
     expect((await post(w.token, "/expenses/categories", { code: "X", name: "X" })).status).toBe(403);
     const made = await post(admin, "/expenses/categories", { code: "TRAINING", name: "Training fees", maxPerClaim: "25000.00", requiresReceipt: "true" });

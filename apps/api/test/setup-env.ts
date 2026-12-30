@@ -13,5 +13,7 @@ if (!/peopleos_test/.test(process.env.TEST_MONGODB_URI)) {
 process.env.NODE_ENV = "test";
 process.env.MONGODB_URI = process.env.TEST_MONGODB_URI;
 process.env.RATE_LIMIT_PER_MINUTE = "100000";
+// The 2-hour gap between punches would make every test wait; the real value is covered by PUNCH_LOCK_SECONDS in env.
+process.env.PUNCH_LOCK_SECONDS = "30";
 process.env.LOGIN_RATE_LIMIT_PER_MINUTE = "100000";
 process.env.LOG_LEVEL = "silent";

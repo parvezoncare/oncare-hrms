@@ -306,6 +306,7 @@ export default function EmployeeProfilePage() {
                   <Row label="Reports to">{cur.reportingManager ? <Link className="text-primary hover:underline" href={`/employees/${cur.reportingManager.id}`}>{cur.reportingManager.name} ({cur.reportingManager.employeeCode})</Link> : null}</Row>
                   <Row label="Since">{date(cur.effectiveFrom)}</Row>
                   <Row label="Date of joining">{date(e.dateOfJoining)}</Row>
+                  <Row label="Probation status">{e.probationStatus ? <Badge tone={e.probationStatus === "COMPLETED" ? "success" : e.probationStatus === "EXTENDED" ? "warning" : "info"}>{{ ONGOING: "Ongoing", EXTENDED: "Extended", COMPLETED: "Completed" }[e.probationStatus]}</Badge> : null}</Row>
                   <Row label="Probation ends">{date(e.probationEndDate)}</Row>
                   <Row label="Confirmed on">{date(e.confirmationDate)}</Row>
                 </dl>
