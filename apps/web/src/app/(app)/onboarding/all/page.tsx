@@ -67,7 +67,7 @@ function StartDialog({ onClose }: { onClose: () => void }) {
               </Select>
             </Field>
             {candidates.data && candidates.data.items.length === 0 && <p className="text-[13px] text-muted">Nobody is waiting. Add the person as an employee first, or they may already have a checklist.</p>}
-            <Field label="Checklist" htmlFor="o-tpl">
+            <Field required label="Checklist" htmlFor="o-tpl">
               <Select id="o-tpl" value={tpl} onChange={(e) => setTemplateId(e.target.value)}>
                 {active.map((t) => (
                   <option key={t.id} value={t.id}>

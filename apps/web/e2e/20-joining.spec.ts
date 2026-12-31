@@ -44,14 +44,14 @@ test("the new joiner fills the form and uploads documents without signing in", a
 
   // Submitting an empty form says what is missing.
   await page.getByRole("button", { name: "Submit to HR" }).click();
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("alert").first()).toBeVisible();
 
   await page.getByLabel("First name").fill("Divya");
   await page.getByLabel("Last name").fill("Menon");
   await page.getByLabel("Gender").selectOption("FEMALE");
   await page.getByLabel("Date of birth").fill("1996-08-12");
   await page.getByLabel("Mobile number").fill("9876501234");
-  await page.getByLabel("Current address").fill("45 Park Street, Kolkata");
+  await page.getByLabel("Current address", { exact: true }).fill("45 Park Street, Kolkata");
   await page.getByLabel("Name", { exact: true }).fill("Anil Menon");
   await page.getByLabel("Relation").fill("Father");
   await page.getByLabel("Phone", { exact: true }).fill("9876501235");

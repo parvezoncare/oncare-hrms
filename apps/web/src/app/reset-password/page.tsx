@@ -69,10 +69,10 @@ function ResetForm() {
           save.mutate({ newPassword: v.newPassword });
         })}
       >
-        <Field label="New password" htmlFor="newPassword" error={errors.newPassword?.message}>
+        <Field required label="New password" htmlFor="newPassword" error={errors.newPassword?.message}>
           <PasswordInput id="newPassword" autoComplete="new-password" autoFocus aria-invalid={!!errors.newPassword} {...form.register("newPassword")} />
         </Field>
-        <Field label="Confirm new password" htmlFor="confirm" error={errors.confirm?.message}>
+        <Field required label="Confirm new password" htmlFor="confirm" error={errors.confirm?.message}>
           <PasswordInput id="confirm" autoComplete="new-password" aria-invalid={!!errors.confirm} {...form.register("confirm")} />
         </Field>
         {error && (

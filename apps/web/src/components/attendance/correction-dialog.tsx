@@ -49,7 +49,7 @@ export function CorrectionDialog({ date, onClose }: { date: string; onClose: () 
               <Field label="Date" htmlFor="c-date" required error={formState.errors.date?.message}>
                 <Input id="c-date" type="date" max={todayIst()} {...register("date")} />
               </Field>
-              <Field label="Count it as" htmlFor="c-status">
+              <Field required label="Count it as" htmlFor="c-status">
                 <Select id="c-status" {...register("status")}>
                   <option value="PRESENT">Present</option>
                   <option value="HALF_DAY">Half day</option>

@@ -81,10 +81,10 @@ function LoginForm() {
               login.mutate(v);
             })}
           >
-            <Field label="Work email" htmlFor="email" error={creds.formState.errors.email?.message}>
+            <Field required label="Work email" htmlFor="email" error={creds.formState.errors.email?.message}>
               <Input id="email" type="email" autoComplete="username" autoFocus aria-invalid={!!creds.formState.errors.email} {...creds.register("email")} />
             </Field>
-            <Field label="Password" htmlFor="password" error={creds.formState.errors.password?.message} help={undefined}>
+            <Field required label="Password" htmlFor="password" error={creds.formState.errors.password?.message} help={undefined}>
               <PasswordInput id="password" autoComplete="current-password" aria-invalid={!!creds.formState.errors.password} {...creds.register("password")} />
             </Field>
             {formError && (
@@ -117,7 +117,7 @@ function LoginForm() {
               verify.mutate(v);
             })}
           >
-            <Field label="Verification code" htmlFor="code" error={code.formState.errors.code?.message}>
+            <Field required label="Verification code" htmlFor="code" error={code.formState.errors.code?.message}>
               <Input id="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus className="text-center font-mono text-lg tracking-[0.4em]" aria-invalid={!!code.formState.errors.code} {...code.register("code")} />
             </Field>
             {formError && (

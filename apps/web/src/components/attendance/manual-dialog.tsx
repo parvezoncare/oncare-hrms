@@ -67,7 +67,7 @@ export function ManualDialog({ row, date, onClose }: { row: TeamAttendanceRowDto
             </DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-4">
-            <Field label="Status" htmlFor="m-status" error={formState.errors.status?.message}>
+            <Field required label="Status" htmlFor="m-status" error={formState.errors.status?.message}>
               <Select id="m-status" {...register("status")}>
                 {attendanceDayStatuses.map((s) => (
                   <option key={s} value={s}>

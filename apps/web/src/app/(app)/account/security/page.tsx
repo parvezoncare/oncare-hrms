@@ -61,10 +61,10 @@ function PasswordCard() {
       </CardHeader>
       <CardContent>
         <form className="space-y-4" noValidate onSubmit={form.handleSubmit((v) => m.mutate(v))}>
-          <Field label="Current password" htmlFor="cur" error={errors.currentPassword?.message}>
+          <Field required label="Current password" htmlFor="cur" error={errors.currentPassword?.message}>
             <PasswordInput id="cur" autoComplete="current-password" aria-invalid={!!errors.currentPassword} {...form.register("currentPassword")} />
           </Field>
-          <Field label="New password" htmlFor="new" error={errors.newPassword?.message} help="At least 8 characters with upper and lower case letters, a number and a symbol.">
+          <Field required label="New password" htmlFor="new" error={errors.newPassword?.message} help="At least 8 characters with upper and lower case letters, a number and a symbol.">
             <PasswordInput id="new" autoComplete="new-password" aria-invalid={!!errors.newPassword} {...form.register("newPassword")} />
           </Field>
           <Button type="submit" loading={m.isPending}>
@@ -176,7 +176,7 @@ function EnrolDialog({ onClose, onDone }: { onClose: () => void; onDone: () => v
                   <summary className="cursor-pointer text-muted">Can’t scan? Enter the key manually</summary>
                   <code className="mt-2 block select-all break-all rounded-md bg-surface-muted px-3 py-2 font-mono text-xs">{setup.secret}</code>
                 </details>
-                <Field label="6-digit code" htmlFor="mfa-code" error={form.formState.errors.code?.message}>
+                <Field required label="6-digit code" htmlFor="mfa-code" error={form.formState.errors.code?.message}>
                   <Input id="mfa-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} className="font-mono tracking-[0.3em]" {...form.register("code")} />
                 </Field>
               </>
@@ -222,10 +222,10 @@ function DisableMfaDialog({ onClose, onDone }: { onClose: () => void; onDone: ()
             <DialogDescription>Confirm with your password and a current code.</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-4">
-            <Field label="Password" htmlFor="d-pw" error={errors.password?.message}>
+            <Field required label="Password" htmlFor="d-pw" error={errors.password?.message}>
               <PasswordInput id="d-pw" autoComplete="current-password" {...form.register("password")} />
             </Field>
-            <Field label="6-digit code" htmlFor="d-code" error={errors.code?.message}>
+            <Field required label="6-digit code" htmlFor="d-code" error={errors.code?.message}>
               <Input id="d-code" inputMode="numeric" maxLength={6} autoComplete="one-time-code" className="font-mono tracking-[0.3em]" {...form.register("code")} />
             </Field>
           </DialogBody>

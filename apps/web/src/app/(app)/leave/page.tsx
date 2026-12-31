@@ -79,7 +79,7 @@ function ApplyDialog({ types, onClose }: { types: LeaveBalanceDto[]; onClose: ()
             <DialogDescription>Your manager or HR will approve it. Weekly offs and holidays are not counted.</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-4">
-            <Field label="Leave type" htmlFor="l-type" error={formState.errors.leaveTypeId?.message} help={type && !type.leaveType.unlimited ? `${num(type.available ?? 0)} day(s) available` : undefined}>
+            <Field required label="Leave type" htmlFor="l-type" error={formState.errors.leaveTypeId?.message} help={type && !type.leaveType.unlimited ? `${num(type.available ?? 0)} day(s) available` : undefined}>
               <Select id="l-type" {...register("leaveTypeId")}>
                 {types.map((t) => (
                   <option key={t.leaveType.id} value={t.leaveType.id}>
@@ -201,7 +201,7 @@ function EncashDialog({ types, onClose }: { types: LeaveBalanceDto[]; onClose: (
             <DialogDescription>Turn some of your leave balance into pay. Approved days leave your balance and go to payroll.</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-4">
-            <Field label="Leave type" htmlFor="e-type" error={formState.errors.leaveTypeId?.message} help={type ? `${num(type.available ?? 0)} day(s) available, up to ${num(type.leaveType.maxEncashDays)} a year can be encashed` : undefined}>
+            <Field required label="Leave type" htmlFor="e-type" error={formState.errors.leaveTypeId?.message} help={type ? `${num(type.available ?? 0)} day(s) available, up to ${num(type.leaveType.maxEncashDays)} a year can be encashed` : undefined}>
               <Select id="e-type" {...register("leaveTypeId")}>
                 {types.map((t) => (
                   <option key={t.leaveType.id} value={t.leaveType.id}>

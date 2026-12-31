@@ -41,10 +41,10 @@ function ChangePasswordForm() {
           {user.mustChangePassword ? "You’re signed in with a temporary password. Choose your own to continue." : "Choose a strong password you don’t use anywhere else."}
         </p>
         <form className="mt-8 space-y-4" noValidate onSubmit={form.handleSubmit((v) => m.mutate(v))}>
-          <Field label={user.mustChangePassword ? "Temporary password" : "Current password"} htmlFor="currentPassword" error={errors.currentPassword?.message}>
+          <Field required label={user.mustChangePassword ? "Temporary password" : "Current password"} htmlFor="currentPassword" error={errors.currentPassword?.message}>
             <PasswordInput id="currentPassword" autoComplete="current-password" autoFocus aria-invalid={!!errors.currentPassword} {...form.register("currentPassword")} />
           </Field>
-          <Field label="New password" htmlFor="newPassword" error={errors.newPassword?.message} help="At least 8 characters with upper and lower case letters, a number and a symbol.">
+          <Field required label="New password" htmlFor="newPassword" error={errors.newPassword?.message} help="At least 8 characters with upper and lower case letters, a number and a symbol.">
             <PasswordInput id="newPassword" autoComplete="new-password" aria-invalid={!!errors.newPassword} {...form.register("newPassword")} />
           </Field>
           <Button type="submit" size="lg" className="w-full" loading={m.isPending}>

@@ -52,7 +52,7 @@ export function StartExitDialog({ employee, onClose }: { employee?: PickedEmploy
               {employee ? <p className="rounded-md border border-border bg-surface-muted px-3 py-2 text-[13px]">{employee.label}</p> : <EmployeePicker id="x-who" value={who} onChange={setWho} />}
             </Field>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Kind" htmlFor="x-type">
+              <Field required label="Kind" htmlFor="x-type">
                 <Select id="x-type" value={type} onChange={(e) => setType(e.target.value)}>
                   {SEPARATION_TYPE.map((t) => (
                     <option key={t.value} value={t.value}>

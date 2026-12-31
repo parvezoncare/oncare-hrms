@@ -75,7 +75,7 @@ function ClaimDialog({ onClose }: { onClose: () => void }) {
             <DialogDescription>Your manager or finance approves it, then it is paid back to you.</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-4">
-            <Field label="Category" htmlFor="x-cat" error={errors.categoryId} help={category ? [category.maxPerClaim !== null ? `Up to ${inr(category.maxPerClaim)} per claim` : "No limit per claim", category.requiresReceipt ? "receipt needed" : "receipt optional"].join(", ") : undefined}>
+            <Field required label="Category" htmlFor="x-cat" error={errors.categoryId} help={category ? [category.maxPerClaim !== null ? `Up to ${inr(category.maxPerClaim)} per claim` : "No limit per claim", category.requiresReceipt ? "receipt needed" : "receipt optional"].join(", ") : undefined}>
               <Select id="x-cat" value={category?.id ?? ""} onChange={(e) => setCategoryId(e.target.value)}>
                 {(categories.data ?? []).map((c) => (
                   <option key={c.id} value={c.id}>

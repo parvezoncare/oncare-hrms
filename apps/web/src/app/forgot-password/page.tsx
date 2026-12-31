@@ -52,7 +52,7 @@ export default function ForgotPasswordPage() {
                 send.mutate(v as { email: string });
               })}
             >
-              <Field label="Work email" htmlFor="email" error={form.formState.errors.email?.message}>
+              <Field required label="Work email" htmlFor="email" error={form.formState.errors.email?.message}>
                 <Input id="email" type="email" autoComplete="username" autoFocus aria-invalid={!!form.formState.errors.email} {...form.register("email")} />
               </Field>
               {error && (
