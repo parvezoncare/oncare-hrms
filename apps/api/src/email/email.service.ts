@@ -37,14 +37,43 @@ export class EmailService {
   readonly outbox: MailMessage[] = [];
 
   constructor(@Inject(ENV) private readonly env: Env) {
-    this.transport = env.SMTP_HOST
-      ? nodemailer.createTransport({
-          host: env.SMTP_HOST,
-          port: env.SMTP_PORT,
-          secure: env.SMTP_SECURE,
-          auth: env.SMTP_USER ? { user: env.SMTP_USER, pass: env.SMTP_PASS } : undefined,
-        })
-      : null;
+    this.transport = EmailService.buildTransport(env);
+  }
+
+  /**
+   * Gmail OAuth2 when the account and its refresh token are set (Nodemailer swaps the refresh token for
+   * short-lived access tokens itself, so no password and no access token is stored). Otherwise a plain
+   * SMTP server when SMTP_HOST is set. Otherwise nothing: messages are skipped, never an error.
+   * A test run never builds a real transport, even if it loads the real .env.
+   */
+  private static buildTransport(env: Env): Transporter | null {
+    if (env.NODE_ENV === "test") return null;
+    const v = (s?: string) => (s ?? "").trim();
+    const oauth = v(env.SMTP_USER) && v(env.GMAIL_CLIENT_ID) && v(env.GMAIL_CLIENT_SECRET) && v(env.GMAIL_REFRESH_TOKEN);
+    if (env.EMAIL_PROVIDER !== "smtp" && oauth) {
+      return nodemailer.createTransport({
+        host: v(env.SMTP_HOST) || "smtp.gmail.com",
+        port: 465,
+        secure: true,
+        auth: { type: "OAuth2", user: v(env.SMTP_USER), clientId: v(env.GMAIL_CLIENT_ID), clientSecret: v(env.GMAIL_CLIENT_SECRET), refreshToken: v(env.GMAIL_REFRESH_TOKEN) },
+        pool: true,
+        maxConnections: 3,
+        // Fail fast when a host blocks SMTP, instead of hanging the request.
+        connectionTimeout: 15_000,
+        greetingTimeout: 10_000,
+        socketTimeout: 20_000,
+      });
+    }
+    if (!env.SMTP_HOST) return null;
+    return nodemailer.createTransport({
+      host: env.SMTP_HOST,
+      port: env.SMTP_PORT,
+      secure: env.SMTP_SECURE,
+      auth: env.SMTP_USER ? { user: env.SMTP_USER, pass: env.SMTP_PASS } : undefined,
+      connectionTimeout: 15_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 20_000,
+    });
   }
 
   /** True when an SMTP server is configured. Used by the settings screen, never to decide security. */
@@ -53,7 +82,7 @@ export class EmailService {
   }
 
   get from(): string {
-    return this.env.MAIL_FROM;
+    return this.env.EMAIL_FROM?.trim() || this.env.MAIL_FROM;
   }
 
   async send(msg: MailMessage): Promise<SendResult> {
@@ -63,7 +92,7 @@ export class EmailService {
       return { delivered: false, reason: "SMTP_NOT_CONFIGURED" };
     }
     try {
-      await this.transport.sendMail({ from: this.env.MAIL_FROM, ...msg, attachments: [LOGO_ATTACHMENT] });
+      await this.transport.sendMail({ from: this.from, ...msg, attachments: [LOGO_ATTACHMENT] });
       return { delivered: true };
     } catch (err) {
       this.logger.error({ err, to: msg.to, subject: msg.subject }, "Email send failed");

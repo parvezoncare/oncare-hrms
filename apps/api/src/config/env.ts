@@ -41,6 +41,13 @@ const schema = z.object({
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
   MAIL_FROM: z.string().default("Oncare HRMS <no-reply@oncarecancer.com>"),
+  /** Same as MAIL_FROM; wins when both are set. */
+  EMAIL_FROM: z.string().optional(),
+  /** "gmail" sends through Gmail / Google Workspace with OAuth2 (no password): needs SMTP_USER and the three GMAIL_ values. */
+  EMAIL_PROVIDER: z.enum(["gmail", "smtp"]).optional(),
+  GMAIL_CLIENT_ID: z.string().optional(),
+  GMAIL_CLIENT_SECRET: z.string().optional(),
+  GMAIL_REFRESH_TOKEN: z.string().optional(),
 });
 
 export type Env = z.infer<typeof schema>;
