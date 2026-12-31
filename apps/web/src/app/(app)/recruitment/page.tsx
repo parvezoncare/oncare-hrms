@@ -39,7 +39,11 @@ function JobDialog({ job, onClose }: { job: JobOpeningDto | null; onClose: () =>
   const centres = useQuery({ queryKey: ["centres", "options"], queryFn: () => api.centres.list({ pageSize: 100, isActive: "true" }) });
   const departments = useQuery({ queryKey: ["departments", "options", v.centreId], queryFn: () => api.departments.list({ centreId: v.centreId, pageSize: 100, isActive: "true" }), enabled: !!v.centreId });
   const designations = useQuery({ queryKey: ["designations", "options", v.departmentId], queryFn: () => api.designations.list({ departmentId: v.departmentId, pageSize: 100, isActive: "true" }), enabled: !!v.departmentId });
-  const people = useQuery({ queryKey: ["recruitment", "people"], queryFn: () => api.recruitment.people() });
+  // The hiring manager is picked from the chosen department; with no department chosen, from everyone.
+  const people = useQuery({
+    queryKey: ["employees", "hiring-manager", v.departmentId],
+    queryFn: async () => (v.departmentId ? (await api.employees.list({ departmentId: v.departmentId, status: "ACTIVE", pageSize: 100 })).items.map((e) => ({ id: e.id, name: `${e.firstName} ${e.lastName}`, employeeCode: e.employeeCode })) : (await api.recruitment.people()).items),
+  });
 
   const save = useMutation({
     mutationFn: () => {
@@ -100,7 +104,7 @@ function JobDialog({ job, onClose }: { job: JobOpeningDto | null; onClose: () =>
                 </Select>
               </Field>
               <Field label="Department" htmlFor="j-dept">
-                <Select id="j-dept" value={v.departmentId} disabled={!v.centreId} onChange={(e) => setV((x) => ({ ...x, departmentId: e.target.value, designationId: "" }))}>
+                <Select id="j-dept" value={v.departmentId} disabled={!v.centreId} onChange={(e) => setV((x) => ({ ...x, departmentId: e.target.value, designationId: "", hiringManagerId: "" }))}>
                   <option value="">Not decided</option>
                   {(departments.data?.items ?? []).map((d) => (
                     <option key={d.id} value={d.id}>
@@ -133,7 +137,7 @@ function JobDialog({ job, onClose }: { job: JobOpeningDto | null; onClose: () =>
               <Field label="Hiring manager" htmlFor="j-boss">
                 <Select id="j-boss" value={v.hiringManagerId} onChange={(e) => set("hiringManagerId", e.target.value)}>
                   <option value="">Not decided</option>
-                  {(people.data?.items ?? []).map((p) => (
+                  {(people.data ?? []).map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name} ({p.employeeCode})
                     </option>

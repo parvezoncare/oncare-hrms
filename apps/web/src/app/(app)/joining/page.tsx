@@ -59,7 +59,12 @@ function InviteDialog({ onClose, onSent }: { onClose: () => void; onSent: (r: Jo
   const centres = useQuery({ queryKey: ["centres", "options"], queryFn: () => api.centres.list({ pageSize: 100, isActive: "true" }) });
   const departments = useQuery({ queryKey: ["departments", "options", v.centreId], queryFn: () => api.departments.list({ centreId: v.centreId, pageSize: 100, isActive: "true" }), enabled: !!v.centreId });
   const designations = useQuery({ queryKey: ["designations", "options", v.departmentId], queryFn: () => api.designations.list({ departmentId: v.departmentId, pageSize: 100, isActive: "true" }), enabled: !!v.departmentId });
-  const people = useQuery({ queryKey: ["recruitment", "people"], queryFn: () => api.recruitment.people() });
+  // Only the people of the chosen department can be the reporting manager.
+  const people = useQuery({
+    queryKey: ["employees", "by-department", v.departmentId],
+    queryFn: () => api.employees.list({ departmentId: v.departmentId, status: "ACTIVE", pageSize: 100 }),
+    enabled: !!v.departmentId,
+  });
   const send = useMutation({
     mutationFn: () => {
       const body = { ...v, mobile: v.mobile || undefined, reportingManagerId: v.reportingManagerId || undefined };
@@ -114,7 +119,7 @@ function InviteDialog({ onClose, onSent }: { onClose: () => void; onSent: (r: Jo
             </div>
             <div className="grid gap-3 sm:grid-cols-3">
               <Field label="Centre" htmlFor="i-centre" required error={errors.centreId}>
-                <Select id="i-centre" value={v.centreId} onChange={(e) => setV((x) => ({ ...x, centreId: e.target.value, departmentId: "", designationId: "" }))}>
+                <Select id="i-centre" value={v.centreId} onChange={(e) => setV((x) => ({ ...x, centreId: e.target.value, departmentId: "", designationId: "", reportingManagerId: "" }))}>
                   <option value="">Select…</option>
                   {(centres.data?.items ?? []).map((c) => (
                     <option key={c.id} value={c.id}>
@@ -124,7 +129,7 @@ function InviteDialog({ onClose, onSent }: { onClose: () => void; onSent: (r: Jo
                 </Select>
               </Field>
               <Field label="Department" htmlFor="i-dept" required error={errors.departmentId}>
-                <Select id="i-dept" value={v.departmentId} disabled={!v.centreId} onChange={(e) => setV((x) => ({ ...x, departmentId: e.target.value, designationId: "" }))}>
+                <Select id="i-dept" value={v.departmentId} disabled={!v.centreId} onChange={(e) => setV((x) => ({ ...x, departmentId: e.target.value, designationId: "", reportingManagerId: "" }))}>
                   <option value="">Select…</option>
                   {(departments.data?.items ?? []).map((d) => (
                     <option key={d.id} value={d.id}>
@@ -155,11 +160,11 @@ function InviteDialog({ onClose, onSent }: { onClose: () => void; onSent: (r: Jo
                 </Select>
               </Field>
               <Field label="Reports to" htmlFor="i-boss">
-                <Select id="i-boss" value={v.reportingManagerId} onChange={(e) => set("reportingManagerId", e.target.value)}>
-                  <option value="">Not decided</option>
+                <Select id="i-boss" value={v.reportingManagerId} disabled={!v.departmentId} onChange={(e) => set("reportingManagerId", e.target.value)}>
+                  <option value="">{!v.departmentId ? "Choose a department first" : people.isLoading ? "Loading…" : people.data?.items.length ? "Not decided" : "No employees in this department yet"}</option>
                   {(people.data?.items ?? []).map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name} ({p.employeeCode})
+                      {p.firstName} {p.lastName} ({p.employeeCode})
                     </option>
                   ))}
                 </Select>
