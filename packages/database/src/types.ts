@@ -898,6 +898,10 @@ export interface JobOpeningRow {
   ctcMaxPaise?: number | null;
   /** Set when a manager asked for the hire: the user who asked, and the two approvals it needs. */
   requestedById?: string | null;
+  requestType?: string | null;
+  neededBy?: string | null;
+  justification?: string | null;
+  experience?: string | null;
   hrApprovedById?: string | null;
   hrApprovedAt?: Date | null;
   finalApprovedById?: string | null;

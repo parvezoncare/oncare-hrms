@@ -17,6 +17,9 @@ async function person(grants: Grant[]) {
 const get = (token: string, path: string) => ctx.http().get(api(path)).set(bearer(token));
 const post = (token: string, path: string, body: Record<string, unknown> = {}) => ctx.http().post(api(path)).set(bearer(token)).send(body);
 
+// What a manager has to say: which post, why, and the job description.
+const DETAILS = (title: string) => ({ title, openings: 1, designationId: postId, departmentId: deptId, centreId: s.c2.id, requestType: "REPLACEMENT", neededBy: "2099-04-01", experience: "2 to 4 years", justification: "A nurse left and the ward is short", description: "Looks after patients on the ward", requirements: "GNM or BSc nursing" });
+
 let manager: Awaited<ReturnType<typeof person>>;
 let hr: Awaited<ReturnType<typeof person>>;
 let plain: Awaited<ReturnType<typeof person>>;
@@ -29,7 +32,10 @@ beforeAll(async () => {
   const p = await ctx.db.designation.create({ data: { organizationId: ctx.orgId, departmentId: d.id, centreId: s.c2.id, code: "SN", name: "Staff Nurse" } });
   deptId = d.id;
   postId = p.id;
-  manager = await person([{ roleKey: "REPORTING_MANAGER", scopeType: "TEAM" }, ...EMPLOYEE]);
+  // A manager is anyone with someone reporting to them, whatever their role: this one is a plain employee.
+  manager = await person(EMPLOYEE);
+  const report = await person(EMPLOYEE);
+  await ctx.db.employment.updateMany({ where: { employeeId: report.employeeId, effectiveTo: null }, data: { reportingManagerId: manager.employeeId } });
   hr = await person([{ roleKey: "HR_ADMIN", scopeType: "ORGANIZATION" }, ...EMPLOYEE]);
   plain = await person(EMPLOYEE);
   admin = await loginAdmin(ctx);
@@ -40,12 +46,16 @@ afterAll(async () => {
 
 describe("hiring requests from managers", () => {
   it("lets a manager ask, needs HR and then the Super Admin, and only then becomes an opening", async () => {
-    expect((await post(plain.token, "/recruitment/requests", { title: "Nurse", openings: 1 })).status).toBe(403);
+    expect((await post(plain.token, "/recruitment/requests", DETAILS("Nurse"))).status).toBe(403); // nobody reports to them
+    // The details are required: the post, the need and the JD.
+    expect((await post(manager.token, "/recruitment/requests", { title: "Nurse", openings: 1 })).status).toBe(422);
 
-    const asked = await post(manager.token, "/recruitment/requests", { title: "Staff Nurse", openings: 2, designationId: postId, departmentId: deptId, centreId: s.c2.id, description: "Night cover" });
+    const asked = await post(manager.token, "/recruitment/requests", { ...DETAILS("Staff Nurse"), openings: 2 });
     expect(asked.status).toBe(201);
     expect(asked.body).toMatchObject({ status: "PENDING_APPROVAL", ctcMin: null, request: { hrApproved: false, finalApproved: false } });
     expect(asked.body.hiringManager.id).toBe(manager.employeeId);
+    expect(asked.body.request).toMatchObject({ type: "REPLACEMENT", neededBy: "2099-04-01", justification: "A nurse left and the ward is short", experience: "2 to 4 years" });
+    expect(asked.body.description).toBe("Looks after patients on the ward");
     const id = asked.body.id;
 
     // A request is not an opening: it is not in the jobs list and takes no candidates.
@@ -61,7 +71,7 @@ describe("hiring requests from managers", () => {
   });
 
   it("opens after HR and a different Super Admin approve, and a rejected request needs a reason", async () => {
-    const hrFirst = await post(manager.token, "/recruitment/requests", { title: "Pharmacist", openings: 1 });
+    const hrFirst = await post(manager.token, "/recruitment/requests", DETAILS("Pharmacist"));
     const id = hrFirst.body.id;
     const afterHr = await post(hr.token, `/recruitment/requests/${id}/decision`, { decision: "APPROVE" });
     expect(afterHr.body).toMatchObject({ request: { hrApproved: true, finalApproved: false }, status: "PENDING_APPROVAL" });
@@ -72,7 +82,7 @@ describe("hiring requests from managers", () => {
     expect(done.body).toMatchObject({ status: "OPEN", request: { hrApproved: true, finalApproved: true } });
     expect((await get(hr.token, "/recruitment/jobs")).body.items.map((j: { id: string }) => j.id)).toContain(id);
 
-    const turned = await post(manager.token, "/recruitment/requests", { title: "Cook", openings: 1 });
+    const turned = await post(manager.token, "/recruitment/requests", DETAILS("Cook"));
     const no = await post(hr.token, `/recruitment/requests/${turned.body.id}/decision`, { decision: "REJECT", note: "No budget this quarter" });
     expect(no.body).toMatchObject({ status: "REJECTED", request: { note: "No budget this quarter" } });
   });

@@ -94,7 +94,7 @@ export class RecruitmentService {
         hiringManager: boss ? { id: boss.id, name: fullName(boss) } : null,
         ctcMin: showCtc ? rupees(r.ctcMinPaise ?? null) : null,
         ctcMax: showCtc ? rupees(r.ctcMaxPaise ?? null) : null,
-        request: r.requestedById ? { requestedBy: requesters.get(r.requestedById)?.displayName ?? null, hrApproved: !!r.hrApprovedById, finalApproved: !!r.finalApprovedById, note: r.decisionNote ?? null } : null,
+        request: r.requestedById ? { requestedBy: requesters.get(r.requestedById)?.displayName ?? null, hrApproved: !!r.hrApprovedById, finalApproved: !!r.finalApprovedById, note: r.decisionNote ?? null, type: r.requestType ?? null, neededBy: r.neededBy ?? null, justification: r.justification ?? null, experience: r.experience ?? null } : null,
         status: r.status,
         createdAt: r.createdAt.toISOString(),
         closedAt: r.closedAt?.toISOString() ?? null,
@@ -172,15 +172,24 @@ export class RecruitmentService {
     return users.map((u) => u.id);
   }
 
+  /** A manager is anyone with at least one active person reporting to them (or HR, who hold the permission). */
+  private async canRequest(auth: AuthContext): Promise<boolean> {
+    if (hasPermission(auth.grants, "recruitment:request")) return true;
+    if (!auth.employeeId) return false;
+    const mine = await this.db.employment.findMany({ where: { reportingManagerId: auth.employeeId, effectiveTo: null }, take: 50 });
+    if (!mine.length) return false;
+    return (await this.db.employee.count({ where: { id: { $in: mine.map((m) => m.employeeId) }, deletedAt: null, status: { $in: ACTIVE_EMPLOYEE } } })) > 0;
+  }
+
   private canDecideRequests(auth: AuthContext) {
     return hasPermission(auth.grants, "recruitment:approve") || hasPermission(auth.grants, "recruitment:approve_final");
   }
 
   /** A manager asks for a hire under them. It needs HR's approval and then the Super Admin's. */
   async createRequest(auth: AuthContext, input: JobRequestInput, meta: RequestMeta): Promise<JobOpeningDto> {
-    if (!hasPermission(auth.grants, "recruitment:request")) throw AppError.forbidden();
+    if (!(await this.canRequest(auth))) throw AppError.forbidden("NOT_A_MANAGER", "Only people who have someone reporting to them can ask for a hire.");
     if (!auth.employeeId) throw AppError.conflict("NO_EMPLOYEE_PROFILE", "Your sign-in is not linked to an employee record.");
-    const full: JobOpeningInput = { ...input, hiringManagerId: auth.employeeId, ctcMin: null, ctcMax: null };
+    const full: JobOpeningInput = { title: input.title, centreId: input.centreId, departmentId: input.departmentId, designationId: input.designationId, employmentType: input.employmentType, openings: input.openings, description: input.description, requirements: input.requirements, hiringManagerId: auth.employeeId, ctcMin: null, ctcMax: null };
     await this.checkRefs(auth, full);
     const row = await this.db.jobOpening.create({ data: { organizationId: auth.organizationId, ...input, hiringManagerId: auth.employeeId, status: "PENDING_APPROVAL", createdById: auth.userId, requestedById: auth.userId } });
     await this.audit.record({ action: "recruitment.request_create", entityType: "JobOpening", entityId: row.id, actor: auth, changes: { title: input.title, openings: input.openings }, meta });
@@ -192,7 +201,7 @@ export class RecruitmentService {
   /** Approvers see every waiting or turned-down request; a manager sees only their own. */
   async listRequests(auth: AuthContext): Promise<{ items: JobOpeningDto[]; canDecide: boolean }> {
     const decide = this.canDecideRequests(auth) || this.canManage(auth);
-    if (!decide && !hasPermission(auth.grants, "recruitment:request")) throw AppError.forbidden();
+    if (!decide && !(await this.canRequest(auth))) throw AppError.forbidden();
     const where = decide
       ? { organizationId: auth.organizationId, requestedById: { $ne: null }, status: { $in: ["PENDING_APPROVAL", "REJECTED"] } }
       : { organizationId: auth.organizationId, requestedById: auth.userId };

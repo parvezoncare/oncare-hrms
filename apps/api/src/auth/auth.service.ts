@@ -148,7 +148,17 @@ export class AuthService {
     return this.toDto(ctx);
   }
 
-  toDto(ctx: Omit<AuthContext, "viaCookie"> & { viaCookie?: boolean }): SessionUserDto {
+  /** Anyone with at least one active person reporting to them counts as a manager. */
+  async hasReports(employeeId: string | null): Promise<boolean> {
+    if (!employeeId) return false;
+    const mine = await this.db.employment.findMany({ where: { reportingManagerId: employeeId, effectiveTo: null }, take: 50 });
+    if (!mine.length) return false;
+    return (await this.db.employee.count({ where: { id: { $in: mine.map((m) => m.employeeId) }, deletedAt: null, status: { $in: ["ACTIVE", "ON_NOTICE", "PRE_JOINING"] } } })) > 0;
+  }
+  async toDto(ctx: Omit<AuthContext, "viaCookie"> & { viaCookie?: boolean }): Promise<SessionUserDto> {
+    const permissions = this.access.permissionHints(ctx as AuthContext);
+    // Managers (anyone with a team) can ask for a hire, whatever their role. The API checks the team again on every request.
+    if (!permissions.includes("recruitment:request") && (await this.hasReports(ctx.employeeId))) permissions.push("recruitment:request");
     return {
       id: ctx.userId,
       email: ctx.email,
@@ -162,7 +172,7 @@ export class AuthService {
         legalEntityId: g.legalEntityId ?? null,
         centreId: g.centreId ?? null,
       })),
-      permissions: this.access.permissionHints(ctx as AuthContext),
+      permissions,
     };
   }
 

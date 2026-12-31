@@ -110,7 +110,7 @@ export class AuthController {
 
   @Get("me")
   @AllowPasswordChangePending()
-  me(@CurrentAuth() auth: AuthContext) {
+  async me(@CurrentAuth() auth: AuthContext) {
     return this.auth.toDto(auth);
   }
 

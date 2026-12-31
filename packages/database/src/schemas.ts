@@ -1041,6 +1041,11 @@ export const jobOpeningSchema = new Schema(
     ctcMinPaise: nullable(Number),
     ctcMaxPaise: nullable(Number),
     requestedById: ref(false),
+    /** Why a manager asked for the hire: a new position, a replacement or an expansion. */
+    requestType: nullable(String),
+    neededBy: nullable(String),
+    justification: nullable(String),
+    experience: nullable(String),
     hrApprovedById: ref(false),
     hrApprovedAt: nullable(Date),
     finalApprovedById: ref(false),

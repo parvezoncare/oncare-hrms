@@ -25,7 +25,18 @@ export const jobOpeningInputSchema = jobOpeningBase.extend({ ctcMin: optionalRup
 export type JobOpeningInput = z.infer<typeof jobOpeningInputSchema>;
 
 /** A manager asks for a hire under them. HR adds the pay range when approving. */
-export const jobRequestSchema = jobOpeningBase.omit({ hiringManagerId: true });
+export const REQUEST_TYPES = ["NEW_POSITION", "REPLACEMENT", "EXPANSION"] as const;
+export const jobRequestSchema = jobOpeningBase.omit({ hiringManagerId: true }).extend({
+  // A request has to say which post, why, and what the job is.
+  centreId: idSchema,
+  departmentId: idSchema,
+  designationId: idSchema,
+  description: requiredText(5000),
+  requestType: z.enum(REQUEST_TYPES).default("NEW_POSITION"),
+  justification: requiredText(1000),
+  neededBy: z.union([z.literal(""), isoDateSchema]).nullish().transform((v) => v || null),
+  experience: optionalText(60),
+});
 export type JobRequestInput = z.infer<typeof jobRequestSchema>;
 
 export const jobRequestDecisionSchema = z

@@ -17,7 +17,18 @@ export interface JobOpeningDto {
   ctcMin: number | null;
   ctcMax: number | null;
   /** Present when a manager asked for this hire: who asked, and where the two approvals stand. */
-  request: { requestedBy: string | null; hrApproved: boolean; finalApproved: boolean; note: string | null } | null;
+  request: {
+    requestedBy: string | null;
+    hrApproved: boolean;
+    finalApproved: boolean;
+    note: string | null;
+    /** NEW_POSITION, REPLACEMENT or EXPANSION. */
+    type: string | null;
+    neededBy: string | null;
+    /** Why the hire is needed. */
+    justification: string | null;
+    experience: string | null;
+  } | null;
   status: JobStatus;
   createdAt: string;
   closedAt: string | null;

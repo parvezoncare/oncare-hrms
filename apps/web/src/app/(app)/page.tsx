@@ -54,6 +54,13 @@ export default function DashboardPage() {
           <ArrowRight className="ml-auto size-4 text-warning" aria-hidden />
         </Link>
       )}
+      {can("recruitment:request") && (
+        <Link href="/recruitment/requests" className="flex items-center gap-3 rounded-xl border border-border bg-surface px-5 py-3.5 text-[13px] shadow-card transition-colors hover:border-primary/40">
+          <span className="font-semibold">Need someone for your team?</span>
+          <span className="text-muted">Ask for a hire. HR and then the Super Admin approve it.</span>
+          <ArrowRight className="ml-auto size-4 text-primary" aria-hidden />
+        </Link>
+      )}
       {!canSeeOrg ? (
         <Card>
           <CardContent className="py-10 text-center">

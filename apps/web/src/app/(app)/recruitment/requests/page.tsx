@@ -15,9 +15,11 @@ import { Field, Input, Select, Textarea } from "@/components/ui/form-controls";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
+const REQUEST_TYPE_LABEL: Record<string, string> = { NEW_POSITION: "New position", REPLACEMENT: "Replacement", EXPANSION: "Team expansion" };
+
 function RequestDialog({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
-  const [v, setV] = useState({ title: "", centreId: "", departmentId: "", designationId: "", employmentType: "FULL_TIME", openings: "1", description: "", requirements: "" });
+  const [v, setV] = useState({ title: "", requestType: "NEW_POSITION", centreId: "", departmentId: "", designationId: "", employmentType: "FULL_TIME", openings: "1", neededBy: "", experience: "", justification: "", description: "", requirements: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const set = (k: string, val: string) => setV((x) => ({ ...x, [k]: val }));
   const centres = useQuery({ queryKey: ["centres", "options"], queryFn: () => api.centres.list({ pageSize: 100, isActive: "true" }) });
@@ -36,7 +38,7 @@ function RequestDialog({ onClose }: { onClose: () => void }) {
       return api.recruitment.createRequest(v);
     },
     onSuccess: () => {
-      toast.success("Request sent. HR and then the Super Admin will approve it.");
+      toast.success("Request sent to HR. After HR, the Super Admin approves it.");
       void qc.invalidateQueries({ queryKey: ["recruitment"] });
       onClose();
     },
@@ -69,8 +71,20 @@ function RequestDialog({ onClose }: { onClose: () => void }) {
                 <Input id="r-openings" inputMode="numeric" value={v.openings} onChange={(e) => set("openings", e.target.value)} />
               </Field>
             </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Why is this hire needed?" htmlFor="r-kind" required>
+                <Select id="r-kind" value={v.requestType} onChange={(e) => set("requestType", e.target.value)}>
+                  <option value="NEW_POSITION">A new position</option>
+                  <option value="REPLACEMENT">Replacing someone who left</option>
+                  <option value="EXPANSION">Expanding the team</option>
+                </Select>
+              </Field>
+              <Field label="Needed by" htmlFor="r-needed" error={errors.neededBy} help="Optional. The date you want them to join by.">
+                <Input id="r-needed" type="date" value={v.neededBy} onChange={(e) => set("neededBy", e.target.value)} />
+              </Field>
+            </div>
             <div className="grid gap-3 sm:grid-cols-3">
-              <Field label="Centre" htmlFor="r-centre">
+              <Field label="Centre" htmlFor="r-centre" required error={errors.centreId}>
                 <Select id="r-centre" value={v.centreId} onChange={(e) => setV((x) => ({ ...x, centreId: e.target.value, departmentId: "", designationId: "" }))}>
                   <option value="">Any centre</option>
                   {(centres.data?.items ?? []).map((c) => (
@@ -80,7 +94,7 @@ function RequestDialog({ onClose }: { onClose: () => void }) {
                   ))}
                 </Select>
               </Field>
-              <Field label="Department" htmlFor="r-dept">
+              <Field label="Department" htmlFor="r-dept" required error={errors.departmentId}>
                 <Select id="r-dept" value={v.departmentId} disabled={!v.centreId} onChange={(e) => setV((x) => ({ ...x, departmentId: e.target.value, designationId: "" }))}>
                   <option value="">Not decided</option>
                   {(departments.data?.items ?? []).map((d) => (
@@ -90,7 +104,7 @@ function RequestDialog({ onClose }: { onClose: () => void }) {
                   ))}
                 </Select>
               </Field>
-              <Field label="Designation" htmlFor="r-post">
+              <Field label="Designation (the post)" htmlFor="r-post" required error={errors.designationId}>
                 <Select id="r-post" value={v.designationId} disabled={!v.departmentId} onChange={(e) => set("designationId", e.target.value)}>
                   <option value="">Not decided</option>
                   {(designations.data?.items ?? []).map((d) => (
@@ -101,19 +115,27 @@ function RequestDialog({ onClose }: { onClose: () => void }) {
                 </Select>
               </Field>
             </div>
-            <Field label="Employment type" htmlFor="r-type">
-              <Select id="r-type" value={v.employmentType} onChange={(e) => set("employmentType", e.target.value)}>
-                {Object.entries(EMPLOYMENT_LABELS).map(([k, label]) => (
-                  <option key={k} value={k}>
-                    {label}
-                  </option>
-                ))}
-              </Select>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Employment type" htmlFor="r-type">
+                <Select id="r-type" value={v.employmentType} onChange={(e) => set("employmentType", e.target.value)}>
+                  {Object.entries(EMPLOYMENT_LABELS).map(([k, label]) => (
+                    <option key={k} value={k}>
+                      {label}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Experience wanted" htmlFor="r-exp" help="For example 2 to 4 years.">
+                <Input id="r-exp" maxLength={60} value={v.experience} onChange={(e) => set("experience", e.target.value)} />
+              </Field>
+            </div>
+            <Field label="What is the need?" htmlFor="r-just" required error={errors.justification} help="Why you need this person: workload, a vacancy, a new service.">
+              <Textarea id="r-just" rows={3} maxLength={1000} value={v.justification} onChange={(e) => set("justification", e.target.value)} />
             </Field>
-            <Field label="Why is this hire needed, and what will they do?" htmlFor="r-desc" error={errors.description}>
-              <Textarea id="r-desc" rows={3} value={v.description} onChange={(e) => set("description", e.target.value)} />
+            <Field label="Job description (JD)" htmlFor="r-desc" required error={errors.description} help="What the person will do day to day.">
+              <Textarea id="r-desc" rows={4} value={v.description} onChange={(e) => set("description", e.target.value)} />
             </Field>
-            <Field label="What should they have?" htmlFor="r-req" error={errors.requirements}>
+            <Field label="Skills and qualifications" htmlFor="r-req" error={errors.requirements}>
               <Textarea id="r-req" rows={3} value={v.requirements} onChange={(e) => set("requirements", e.target.value)} />
             </Field>
           </DialogBody>
@@ -224,7 +246,27 @@ export default function HiringRequestsPage() {
                   </div>
                   <Badge tone={JOB_STATUS[j.status].tone}>{j.status === "OPEN" ? "Approved" : JOB_STATUS[j.status].label}</Badge>
                 </div>
-                {j.description && <p className="whitespace-pre-wrap text-[13px] text-muted">{j.description}</p>}
+                <p className="text-xs text-subtle">
+                  {[j.request?.type ? REQUEST_TYPE_LABEL[j.request.type] : null, j.request?.neededBy ? `needed by ${j.request.neededBy}` : null, j.request?.experience ? `experience ${j.request.experience}` : null].filter(Boolean).join(" · ")}
+                </p>
+                {j.request?.justification && (
+                  <p className="text-[13px]">
+                    <span className="font-medium">Need: </span>
+                    <span className="whitespace-pre-wrap text-muted">{j.request.justification}</span>
+                  </p>
+                )}
+                {j.description && (
+                  <p className="text-[13px]">
+                    <span className="font-medium">JD: </span>
+                    <span className="whitespace-pre-wrap text-muted">{j.description}</span>
+                  </p>
+                )}
+                {j.requirements && (
+                  <p className="text-[13px]">
+                    <span className="font-medium">Skills: </span>
+                    <span className="whitespace-pre-wrap text-muted">{j.requirements}</span>
+                  </p>
+                )}
                 <p className="text-xs text-subtle">{`HR: ${j.request?.hrApproved ? "approved" : "waiting"} · Super Admin: ${j.request?.finalApproved ? "approved" : "waiting"}`}</p>
                 {j.status === "REJECTED" && j.request?.note && <p className="text-xs text-danger">{`Turned down: ${j.request.note}`}</p>}
                 {(needsHr || needsFinal) && !mine && (

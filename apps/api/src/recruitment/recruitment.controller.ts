@@ -21,7 +21,7 @@ export class RecruitmentController {
   }
 
   @Post("requests")
-  @RequirePermission("recruitment:request")
+  @RequirePermission()
   createRequest(@CurrentAuth() auth: AuthContext, @Body() body: unknown, @Meta() meta: RequestMeta) {
     return this.svc.createRequest(auth, parse(jobRequestSchema, body), meta);
   }
