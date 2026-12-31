@@ -102,12 +102,17 @@ export default function JoiningFormPage() {
   const q = useQuery({ queryKey: ["join", token], queryFn: () => api.join.get(token), retry: false });
   const [v, setV] = useState<Record<string, string>>({});
   const [loaded, setLoaded] = useState(false);
+  // "Permanent address is the same as the current one": the permanent box follows the current one.
+  const [sameAddress, setSameAddress] = useState(false);
   const [problem, setProblem] = useState<{ message: string; fields: string[] } | null>(null);
   const set = (k: string, val: string) => setV((x) => ({ ...x, [k]: val }));
 
   useEffect(() => {
     if (q.data && !loaded) {
       setV({ ...q.data.details, ...q.data.sensitive });
+      const cur = q.data.details.currentAddress ?? "";
+      const perm = q.data.details.permanentAddress ?? "";
+      setSameAddress(!!cur && cur === perm);
       setLoaded(true);
     }
   }, [q.data, loaded]);
@@ -259,10 +264,30 @@ export default function JoiningFormPage() {
         </CardHeader>
         <CardContent className="space-y-4">
           <Field label="Current address" htmlFor="j-currentAddress" required error={bad("currentAddress")}>
-            <Textarea id="j-currentAddress" rows={2} maxLength={300} disabled={!d.canEdit} value={v.currentAddress ?? ""} onChange={(e) => set("currentAddress", e.target.value)} />
+            <Textarea
+              id="j-currentAddress"
+              rows={2}
+              maxLength={300}
+              disabled={!d.canEdit}
+              value={v.currentAddress ?? ""}
+              onChange={(e) => setV((x) => ({ ...x, currentAddress: e.target.value, ...(sameAddress ? { permanentAddress: e.target.value } : {}) }))}
+            />
           </Field>
-          <Field label="Permanent address" htmlFor="j-permanentAddress" help="Leave blank if it is the same as the current address.">
-            <Textarea id="j-permanentAddress" rows={2} maxLength={300} disabled={!d.canEdit} value={v.permanentAddress ?? ""} onChange={(e) => set("permanentAddress", e.target.value)} />
+          <label className="flex items-center gap-2 text-[13px]">
+            <input
+              type="checkbox"
+              className="size-4 rounded border-border-strong accent-primary"
+              disabled={!d.canEdit}
+              checked={sameAddress}
+              onChange={(e) => {
+                setSameAddress(e.target.checked);
+                if (e.target.checked) set("permanentAddress", v.currentAddress ?? "");
+              }}
+            />
+            Permanent address is the same as my current address
+          </label>
+          <Field label="Permanent address" htmlFor="j-permanentAddress">
+            <Textarea id="j-permanentAddress" rows={2} maxLength={300} disabled={!d.canEdit || sameAddress} value={v.permanentAddress ?? ""} onChange={(e) => set("permanentAddress", e.target.value)} />
           </Field>
         </CardContent>
       </Card>
