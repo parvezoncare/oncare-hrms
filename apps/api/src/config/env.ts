@@ -48,6 +48,9 @@ const schema = z.object({
   GMAIL_CLIENT_ID: z.string().optional(),
   GMAIL_CLIENT_SECRET: z.string().optional(),
   GMAIL_REFRESH_TOKEN: z.string().optional(),
+  /** The Gmail account that sends (and the address in "From"), and the name shown next to it. Used when SMTP_USER / EMAIL_FROM are not set. */
+  GMAIL_FROM: z.string().optional(),
+  GMAIL_FROM_NAME: z.string().optional(),
 });
 
 export type Env = z.infer<typeof schema>;
