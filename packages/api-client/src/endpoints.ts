@@ -354,6 +354,7 @@ export function createEndpoints(c: ApiClient) {
     /** The new joiner's own page: no sign-in, the token in the link is the key. */
     join: {
       get: (token: string) => c.get<JoiningPublicDto>(`/join/${token}`),
+      ifsc: (token: string, code: string) => c.get<{ ifsc: string; bank: string; branch: string | null; city: string | null }>(`/join/${token}/ifsc/${code}`),
       save: (token: string, body: Record<string, string>) => c.put<JoiningPublicDto>(`/join/${token}`, body),
       upload: (token: string, key: string, form: FormData) => c.post<JoiningPublicDto>(`/join/${token}/documents/${key}`, form as unknown as object),
       remove: (token: string, key: string) => c.delete<JoiningPublicDto>(`/join/${token}/documents/${key}`),

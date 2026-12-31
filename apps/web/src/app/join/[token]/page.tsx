@@ -106,6 +106,28 @@ export default function JoiningFormPage() {
   const [sameAddress, setSameAddress] = useState(false);
   const [problem, setProblem] = useState<{ message: string; fields: string[] } | null>(null);
   const set = (k: string, val: string) => setV((x) => ({ ...x, [k]: val }));
+  // The IFSC code tells the bank: once it is complete, look it up and fill the bank name.
+  const [bankHint, setBankHint] = useState<{ ifsc: string; text: string; ok: boolean } | null>(null);
+  const autoBank = useRef("");
+  const ifscNow = (v.bankIfsc ?? "").trim().toUpperCase();
+  useEffect(() => {
+    if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifscNow)) return;
+    let live = true;
+    api.join
+      .ifsc(token, ifscNow)
+      .then((r) => {
+        if (!live) return;
+        setBankHint({ ifsc: ifscNow, ok: true, text: [r.bank, r.branch, r.city].filter(Boolean).join(", ") });
+        // Do not overwrite a bank name the person typed themselves.
+        setV((x) => (!x.bankName || x.bankName === autoBank.current ? ((autoBank.current = r.bank), { ...x, bankName: r.bank }) : x));
+      })
+      .catch((e) => {
+        if (live) setBankHint({ ifsc: ifscNow, ok: false, text: errorMessage(e) });
+      });
+    return () => {
+      live = false;
+    };
+  }, [ifscNow, token]);
 
   useEffect(() => {
     if (q.data && !loaded) {
@@ -310,10 +332,13 @@ export default function JoiningFormPage() {
         <CardContent className="grid gap-4 sm:grid-cols-2">
           {text("pan", "PAN number", { required: true, max: 10 })}
           {text("aadhaar", "Aadhaar number", { required: true, inputMode: "numeric", max: 14 })}
+          {text("bankIfsc", "IFSC code", { required: true, max: 11, help: bankHint && bankHint.ifsc === ifscNow ? undefined : "Type the IFSC and the bank name fills in by itself." })}
+          <div className="sm:pt-7 text-[13px]">
+            {bankHint && bankHint.ifsc === ifscNow && <p className={bankHint.ok ? "text-success" : "text-danger"}>{bankHint.ok ? `✓ ${bankHint.text}` : bankHint.text}</p>}
+          </div>
           {text("bankName", "Bank name", { required: true, max: 100 })}
           {text("bankAccountHolder", "Name on the bank account", { required: true, max: 100 })}
           {text("bankAccountNumber", "Account number", { required: true, inputMode: "numeric", max: 18 })}
-          {text("bankIfsc", "IFSC code", { required: true, max: 11 })}
         </CardContent>
       </Card>
 

@@ -64,6 +64,13 @@ describe("new joiner form", () => {
     expect(first.body).toMatchObject({ name: "Meera Nair", canEdit: true, status: "SENT", designation: "Staff Nurse" });
     expect(first.body.documents.map((d: { key: string }) => d.key)).toEqual(expect.arrayContaining(REQUIRED));
 
+    // The bank name comes from the IFSC code (an outside lookup, so a network failure is tolerated).
+    expect((await ctx.http().get(api(`/join/${f.token}/ifsc/NOTANIFSC`))).status).toBe(400);
+    expect((await ctx.http().get(api("/join/not-a-real-token-at-all-1234/ifsc/HDFC0001234"))).status).toBe(404);
+    const bank = await ctx.http().get(api(`/join/${f.token}/ifsc/hdfc0001234`));
+    if (bank.status === 200) expect(bank.body).toMatchObject({ ifsc: "HDFC0001234", bank: "HDFC Bank" });
+    else expect(bank.body.error.code).toBe("IFSC_LOOKUP_UNAVAILABLE");
+
     // Nothing filled in yet: submitting says what is missing.
     const early = await ctx.http().post(api(`/join/${f.token}/submit`));
     expect(early.status).toBe(400);

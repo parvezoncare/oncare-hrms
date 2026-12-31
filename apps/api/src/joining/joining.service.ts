@@ -364,6 +364,24 @@ export class JoiningService {
     return this.publicDto(await this.byToken(token));
   }
 
+  /** Looks up the bank and branch for an IFSC code, so the new joiner does not type the bank name. Needs a valid link so it is not an open proxy. */
+  async publicIfsc(token: string, code: string): Promise<{ ifsc: string; bank: string; branch: string | null; city: string | null }> {
+    await this.byToken(token);
+    const ifsc = code.trim().toUpperCase();
+    if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)) throw AppError.badRequest("INVALID_IFSC", "An IFSC code has 11 characters, for example HDFC0001234.");
+    let res: Response;
+    try {
+      res = await fetch(`https://ifsc.razorpay.com/${ifsc}`, { signal: AbortSignal.timeout(5000) });
+    } catch {
+      throw AppError.badRequest("IFSC_LOOKUP_UNAVAILABLE", "Could not look up the bank right now. Type the bank name yourself.");
+    }
+    if (res.status === 404) throw AppError.notFound("IFSC code");
+    if (!res.ok) throw AppError.badRequest("IFSC_LOOKUP_UNAVAILABLE", "Could not look up the bank right now. Type the bank name yourself.");
+    const j = (await res.json()) as { BANK?: string; BRANCH?: string; CITY?: string };
+    if (!j.BANK) throw AppError.notFound("IFSC code");
+    return { ifsc, bank: j.BANK, branch: j.BRANCH ?? null, city: j.CITY ?? null };
+  }
+
   async publicSave(token: string, draft: Record<string, string>): Promise<JoiningPublicDto> {
     const row = await this.byToken(token);
     if (!this.editable(row)) throw AppError.conflict("FORM_LOCKED", "The form was submitted. HR will contact you if anything needs to change.");

@@ -104,6 +104,13 @@ export class JoiningPublicController {
   }
 
   @Public()
+  @Get(":token/ifsc/:code")
+  @Header("Cache-Control", "private, max-age=3600")
+  ifsc(@Param("token") token: string, @Param("code") code: string) {
+    return this.svc.publicIfsc(token, code);
+  }
+
+  @Public()
   @Put(":token")
   save(@Param("token") token: string, @Body() body: unknown) {
     return this.svc.publicSave(token, parse(joiningDraftSchema, body));
