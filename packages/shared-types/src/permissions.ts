@@ -106,6 +106,9 @@ export const PERMISSION_CATALOG = {
     "policy:read": "Read company policies and accept the mandatory ones",
     "policy:manage": "Create, edit and publish company policies, and see who has accepted them",
   },
+  joining: {
+    "joining:manage": "Send joining forms to new joiners, check their documents and create their employee record",
+  },
   bgv: {
     "bgv:read": "View your own background verification record, and its items",
     "bgv:submit": "Give consent and submit your own background verification items",

@@ -27,6 +27,7 @@ import {
   CalendarClock,
   BookOpen,
   UserSearch,
+  UserPlus,
   MessagesSquare,
   ListChecks,
   Package,
@@ -67,6 +68,7 @@ export const NAV: NavGroup[] = [
     items: [
       { label: "Employees", href: "/employees", icon: UserRound, permission: "employee:read", keywords: ["staff", "directory", "hr", "onboarding", "add employee", "import"], exact: true },
       { label: "Probation", href: "/employees/probation", icon: Hourglass, permission: "employee:update", keywords: ["confirmation", "confirm", "new joiners", "extend probation"] },
+      { label: "New joiners", href: "/joining", icon: UserPlus, permission: "joining:manage", keywords: ["joining form", "onboarding form", "offer letter", "documents", "pre joining", "add employee"] },
       { label: "Exits", href: "/exits", icon: DoorOpen, permission: "employee:archive", keywords: ["resignation", "termination", "full and final", "relieving", "notice period", "offboarding"] },
       { label: "Org chart", href: "/employees/chart", icon: Network, permission: "employee:read", keywords: ["hierarchy", "reporting", "manager", "tree", "team"] },
     ],

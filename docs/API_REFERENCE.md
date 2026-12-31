@@ -334,3 +334,23 @@ Permissions: `recruitment:request` (Reporting Manager, Centre Manager, HR Execut
 | POST | `/recruitment/requests/:id/decision` `{ decision: APPROVE or REJECT, note? }` | The first APPROVE is HR's, the second the Super Admin's. Not on your own request |
 
 Job openings (`POST/PUT /recruitment/jobs`) also take `ctcMin` and `ctcMax` (rupees per year); they are returned only to people with `recruitment:manage`.
+
+## New joiner form (pre-joining)
+HR sends a private link; the new joiner fills in their details and uploads documents (including the signed offer letter) without signing in; HR checks each document, creates the employee, and the HRMS sign-in is emailed to the official address on the joining day. Permission: `joining:manage` (HR Admin, HR Executive, Super Admin). The link holds a random token (only its SHA-256 is stored) and works for 14 days; sending the form back or resending issues a new token and kills the old one. PAN, Aadhaar and bank account number are stored encrypted.
+
+HR routes:
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/joining-forms?status&search&page` | list |
+| POST | `/joining-forms` `{ name, email, mobile?, centreId, departmentId, designationId, employmentType, dateOfJoining, reportingManagerId? }` | creates the form and emails the link; the response always includes `link` (shown once) for when email is not set up |
+| GET | `/joining-forms/:id` | details, documents, masked sensitive values unless the caller has `employee:read_sensitive`, `canCreateEmployee` and `blockers` |
+| POST | `/joining-forms/:id/resend` / `/cancel` | new link / close the form |
+| GET | `/joining-forms/:id/documents/:key/file` | download (audited) |
+| POST | `/joining-forms/:id/documents/:key/decision` `{ status: APPROVED or REJECTED, reason? }` | only on a submitted form; a rejection needs a reason |
+| POST | `/joining-forms/:id/send-back` `{ note }` | back to the new joiner with a new link |
+| POST | `/joining-forms/:id/create-employee` `{ workEmail }` | needs a submitted form with every document approved. Creates the employee (next ONC code, status PRE_JOINING), files the documents as verified and sets the photo; if the joining day is today or past the sign-in goes out at once |
+| POST | `/joining-forms/activate-due` | runs the joining-day step now (it also runs every 15 minutes by itself) |
+
+Public routes (no sign-in, the token is the key): `GET /join/:token`, `PUT /join/:token` (draft save of any known field), `POST /join/:token/documents/:key` (multipart `file`), `DELETE /join/:token/documents/:key`, `POST /join/:token/submit`. Documents: PHOTO, AADHAAR, PAN, BANK_PROOF, EDUCATION, SIGNED_OFFER are required; RESUME, EXPERIENCE, OTHER optional. Approved documents cannot be replaced.
+
+Joining day: employees with status `PRE_JOINING` whose joining date has come become `ACTIVE`, get a user (Employee role, own records only) on their official email, and receive the "set your password" email. If email is not set up or fails, the HR users get a notification.

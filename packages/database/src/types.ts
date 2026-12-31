@@ -662,6 +662,46 @@ export interface BgvItemRow {
   updatedAt: Date;
 }
 
+export interface JoiningDocumentRow {
+  key: string;
+  fileKey: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  reason: string | null;
+  uploadedAt: Date;
+  decidedById: string | null;
+  decidedAt: Date | null;
+}
+/** A new joiner's form: filled in by them through a private link, then checked by HR. */
+export interface JoiningFormRow {
+  id: string;
+  organizationId: string;
+  tokenHash: string;
+  name: string;
+  email: string;
+  mobile: string | null;
+  centreId: string;
+  departmentId: string;
+  designationId: string;
+  employmentType: EmploymentType;
+  reportingManagerId: string | null;
+  dateOfJoining: string;
+  status: "SENT" | "SUBMITTED" | "CHANGES_REQUESTED" | "CONVERTED" | "CANCELLED";
+  details: Record<string, string>;
+  sensitiveEnc: string | null;
+  documents: JoiningDocumentRow[];
+  sendBackNote: string | null;
+  submittedAt: Date | null;
+  expiresAt: Date;
+  employeeId: string | null;
+  convertedAt: Date | null;
+  createdById: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export interface DocumentTypeRow {
   id: string;
   organizationId: string;

@@ -651,6 +651,55 @@ export const bgvItemSchema = new Schema(
 bgvItemSchema.index({ employeeId: 1, checkType: 1 }, { unique: true });
 bgvItemSchema.index({ organizationId: 1, status: 1 });
 
+/**
+ * A new joiner's own form, sent to them as a private link before they join. They fill in their
+ * details and upload documents; HR checks each document, then creates the employee from it.
+ */
+const joiningDocument = {
+  key: str(),
+  fileKey: str(),
+  fileName: str(),
+  mimeType: str(),
+  sizeBytes: { type: Number, required: true },
+  status: { ...oneOf(["PENDING", "APPROVED", "REJECTED"]), default: "PENDING" },
+  reason: nullable(String),
+  uploadedAt: { type: Date, required: true },
+  decidedById: ref(false),
+  decidedAt: nullable(Date),
+};
+export const joiningFormSchema = new Schema(
+  {
+    _id: id,
+    organizationId: ref(),
+    tokenHash: str(),
+    name: str(),
+    email: str(),
+    mobile: nullable(String),
+    /** What HR already decided for this person. */
+    centreId: ref(),
+    departmentId: ref(),
+    designationId: ref(),
+    employmentType: { ...oneOf(EMPLOYMENT_TYPE), default: "FULL_TIME" },
+    reportingManagerId: ref(false),
+    dateOfJoining: str(),
+    status: { ...oneOf(["SENT", "SUBMITTED", "CHANGES_REQUESTED", "CONVERTED", "CANCELLED"]), default: "SENT" },
+    /** What the person typed (names, dates, addresses, emergency contact). */
+    details: { type: Schema.Types.Mixed, default: {} },
+    /** PAN, Aadhaar and bank account number, encrypted as one JSON text. */
+    sensitiveEnc: nullable(String),
+    documents: { type: [new Schema(joiningDocument, { _id: false })], default: [] },
+    sendBackNote: nullable(String),
+    submittedAt: nullable(Date),
+    expiresAt: { type: Date, required: true },
+    employeeId: ref(false),
+    convertedAt: nullable(Date),
+    createdById: ref(),
+  },
+  stamped,
+);
+joiningFormSchema.index({ tokenHash: 1 }, { unique: true });
+joiningFormSchema.index({ organizationId: 1, status: 1, createdAt: -1 });
+
 export const documentTypeSchema = new Schema(
   {
     _id: id,

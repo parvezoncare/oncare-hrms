@@ -107,6 +107,7 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
       "policy:manage",
       "bgv:read",
       "bgv:verify",
+      "joining:manage",
       "user:read",
       "user:manage",
       "role:read",
@@ -118,7 +119,7 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
     description: "Day-to-day HR operations for the assigned scope.",
     defaultScope: "CENTRE",
     // User-account administration is organization-wide, so it is not part of a centre-scoped role.
-    permissions: [...ORG_READ, "employee:read", "employee:create", "employee:update", "attendance:punch", "attendance:read", "attendance:manage", "attendance:approve", "shift:manage", "document:read", "document:upload", "document:verify", "leave:apply", "leave:read", "leave:approve", "expense:claim", "payroll:view", "performance:participate", "onboarding:participate", "helpdesk:raise", "performance:review", "recruitment:read", "recruitment:interview", "recruitment:request", "onboarding:manage", "helpdesk:manage", "holiday:read", "policy:read", "bgv:read", "bgv:verify"],
+    permissions: [...ORG_READ, "employee:read", "employee:create", "employee:update", "attendance:punch", "attendance:read", "attendance:manage", "attendance:approve", "shift:manage", "document:read", "document:upload", "document:verify", "leave:apply", "leave:read", "leave:approve", "expense:claim", "payroll:view", "performance:participate", "onboarding:participate", "helpdesk:raise", "performance:review", "recruitment:read", "recruitment:interview", "recruitment:request", "onboarding:manage", "helpdesk:manage", "holiday:read", "policy:read", "bgv:read", "bgv:verify", "joining:manage"],
   },
   {
     key: "FINANCE_ADMIN",

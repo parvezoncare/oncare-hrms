@@ -123,3 +123,34 @@ export function notificationEmail(x: { to: string; name: string; title: string; 
     }),
   };
 }
+
+export function joiningInviteEmail(x: { to: string; name: string; link: string; joiningDate: string; days: number }): MailMessage {
+  return {
+    to: x.to,
+    subject: "Welcome to Oncare: please fill in your joining form",
+    text: `Hello ${x.name},\n\nWelcome to Oncare Cancer Care Centre. Before you join on ${x.joiningDate}, please fill in your details and upload your documents (including the signed offer letter) here. The link is private to you and works for ${x.days} days:\n${x.link}\n\nOncare Cancer Care Centre`,
+    html: layout({
+      preheader: "Fill in your details and upload your documents before you join.",
+      title: `Welcome, ${x.name.split(" ")[0]}`,
+      bodyHtml: p(`We are happy to have you join Oncare on <strong style="color:${BRAND.navy}">${esc(x.joiningDate)}</strong>. Please fill in your details and upload your documents, including your <strong>signed offer letter</strong>. HR will check them before your first day.`),
+      button: { label: "Fill in my joining form", url: x.link },
+      callout: { tone: "info", html: `This link is private to you and works for <strong>${x.days} days</strong>. Please do not forward it.` },
+      footerNote: "Not expecting this email? You can ignore it, nothing happens until the form is submitted.",
+    }),
+  };
+}
+
+export function joiningSendBackEmail(x: { to: string; name: string; link: string; note: string }): MailMessage {
+  return {
+    to: x.to,
+    subject: "Oncare joining form: a few things need your attention",
+    text: `Hello ${x.name},\n\nHR checked your joining form and needs you to fix a few things:\n${x.note}\n\nOpen your form here:\n${x.link}\n\nOncare Cancer Care Centre`,
+    html: layout({
+      preheader: "HR needs you to fix a few things on your joining form.",
+      title: "Your joining form needs a few changes",
+      bodyHtml: p(`HR checked your joining form and needs you to fix the following:`) + p(`<em style="color:${BRAND.navy}">${esc(x.note)}</em>`),
+      button: { label: "Open my joining form", url: x.link },
+      footerNote: "Please do not forward this link, it is private to you.",
+    }),
+  };
+}

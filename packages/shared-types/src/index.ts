@@ -18,3 +18,4 @@ export * from "./helpdesk-dto";
 export * from "./report-dto";
 export * from "./policy-dto";
 export * from "./bgv-dto";
+export * from "./joining-dto";

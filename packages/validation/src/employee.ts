@@ -263,3 +263,53 @@ export const employeeImportSchema = z.object({ csv: z.string().min(1, "Choose a 
 export type EmployeeImportInput = z.infer<typeof employeeImportSchema>;
 
 export const orgChartQuerySchema = z.object({ centreId: idSchema.optional() });
+
+// ------------------------------------------------------------------- joining form
+
+/**
+ * What a new joiner must have filled in before they can submit their joining form. It is stricter
+ * than a plain employee record: HR needs the address, an emergency contact and the bank and tax
+ * numbers before payroll can include them.
+ */
+export const joiningDetailsSchema = z
+  .object({
+    ...personal,
+    maritalStatus: optionalProfile.maritalStatus,
+    bloodGroup: optionalProfile.bloodGroup,
+    alternateMobile: optionalProfile.alternateMobile,
+    personalEmail: emailSchema,
+    currentAddress: requiredText(300),
+    permanentAddress: optionalText(300),
+    emergencyContactName: requiredText(100),
+    emergencyContactRelation: requiredText(50),
+    emergencyContactPhone: mobileSchema,
+    pan: panSchema,
+    aadhaar: aadhaarSchema,
+    bankName: requiredText(100),
+    bankAccountHolder: requiredText(100),
+    bankAccountNumber: bankAccountSchema,
+    bankIfsc: ifscSchema,
+  });
+export type JoiningDetailsInput = z.infer<typeof joiningDetailsSchema>;
+
+/** A draft save: any of the known fields, as text. Checked properly only when the form is submitted. */
+export const joiningDraftSchema = z.record(z.string().max(60), z.string().max(400)).default({});
+
+/** HR sends a joining form to a new joiner, with what is already decided about the job. */
+export const joiningInviteSchema = z.object({
+  name: requiredText(120),
+  email: emailSchema,
+  mobile: optionalOf(mobileSchema),
+  ...employmentTerms,
+  dateOfJoining: isoDateSchema,
+});
+export type JoiningInviteInput = z.infer<typeof joiningInviteSchema>;
+
+export const joiningDocumentDecisionSchema = z
+  .object({ status: z.enum(["APPROVED", "REJECTED"]), reason: optionalText(300) })
+  .superRefine((v, ctx) => {
+    if (v.status === "REJECTED" && !v.reason) ctx.addIssue({ code: "custom", path: ["reason"], message: "Say what is wrong with it" });
+  });
+export const joiningSendBackSchema = z.object({ note: requiredText(500) });
+/** HR creates the employee: the official email is where the sign-in is sent on the joining day. */
+export const joiningConvertSchema = z.object({ workEmail: emailSchema });

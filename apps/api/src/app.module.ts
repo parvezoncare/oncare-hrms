@@ -26,6 +26,7 @@ import { HolidaysModule } from "./holidays/holidays.module";
 import { InfraModule } from "./infra/infra.module";
 import { PoliciesModule } from "./policies/policies.module";
 import { BgvModule } from "./bgv/bgv.module";
+import { JoiningModule } from "./joining/joining.module";
 import { LeaveModule } from "./leave/leave.module";
 import { LifecycleModule } from "./lifecycle/lifecycle.module";
 import { NotificationsModule } from "./notifications/notifications.module";
@@ -67,6 +68,7 @@ const env = loadEnv();
     HolidaysModule,
     PoliciesModule,
     BgvModule,
+    JoiningModule,
     ShiftsModule,
     DocumentsModule,
     AttendanceModule,
